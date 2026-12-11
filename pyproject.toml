@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bootcamp-ranker"
+version = "0.1.0"
+description = "Reproducible search-result ranking with temporal validation"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy==2.5.5", "pandas==2.3.3", "catboost==1.2.10"]
+
+[project.scripts]
+bootcamp-answer = "bootcamp_pipeline.lexical_release:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bootcamp_pipeline = ["model.json"]

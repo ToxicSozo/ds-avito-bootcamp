@@ -1,0 +1,196 @@
+{
+  "status": "complete_local_only",
+  "variant": "char_idf_peers",
+  "feature_count": 96,
+  "trees": 575,
+  "training": {
+    "input_rows": 3241272,
+    "input_searches": 95040,
+    "train_days": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "sample_fraction": 1.0,
+    "idf_documents": 2551230,
+    "idf_vocabulary": 387808,
+    "idf_before_target_filter": true,
+    "peer_features_before_target_filter": true,
+    "peer_batch_scope": "all candidates within each item and day; no target",
+    "rows_with_ranking_preferences": 1052409,
+    "searches_with_ranking_preferences": 31141
+  },
+  "training_input": {
+    "file": "train.csv.gz",
+    "bytes": 195562149,
+    "sha256": "fa744dbefb700509a3905f1f2f768541f71368846681ffa4083a590fe2b467d8"
+  },
+  "configuration": {
+    "path": "src/bootcamp_pipeline/model.json",
+    "source_sha256": "2ed4aa12c388d947650299aa6f9ed8a12b250f8ec4dc17079a8cbc04f4c1a75b",
+    "feature_sources": {
+      "lexical_release.py": "9e4f7ae3307c8b16dd943ccb1e462d66442135749c02333de8b069303fa9ac22",
+      "text_features.py": "43c1e3d2739edff786131769d4b59595546775a88be4db6e5d39e2b003d4f6db",
+      "context_features.py": "cbf8956d065380ebe96d80f9c10191c15bc2d8dbda291aa67a543c5133a5d8f0",
+      "peer_features.py": "cb7483359eb46ab79685c1bc6ced9f0c2c69354c9fd6b39ab8ed4517650844cb"
+    },
+    "bytes": 1140,
+    "sha256": "3c26d8d83d1d2bff60fdb4c20b8f1963f3e63b21ca8ae10f75f7c100020f58e6"
+  },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "catboost": "1.2.10"
+  },
+  "training_elapsed_seconds": 1248.7189999999973,
+  "model_artifacts": {
+    "model.cbm": {
+      "bytes": 3566156,
+      "sha256": "b24c8bfff6d47318caa057a056d83f6369b84206e7b963535a8bb8f3418ccf37"
+    },
+    "lexical_state.json": {
+      "bytes": 6703791,
+      "sha256": "eda6a39bb280a2b555e3de51de88b40b08abc1b59bbff08c1bf24aa8f245ad9c"
+    }
+  },
+  "prediction": {
+    "candidate_rows": 979632,
+    "searches": 29368,
+    "test": {
+      "file": "test.csv.gz",
+      "bytes": 59062323,
+      "sha256": "77a09b9b08742985b896bce4761c7845cccf97dcf5a61f43bca470c36cefde48"
+    },
+    "feature_count": 96,
+    "lexical_state_unchanged": true,
+    "score_range": [
+      -3.2698176667141876,
+      3.53278226399017
+    ],
+    "submission": {
+      "bytes": 69043945,
+      "sha256": "26d2807ad6ceff9dd9b94dd6d9336c5713e816726cddf448a28245eea7b5bade"
+    }
+  },
+  "verification": {
+    "method": "independent full candidate-set and decoded top-10 verification",
+    "candidate_rows": 979632,
+    "searches": 29368,
+    "top10_slots": 287393,
+    "largest_search": 100,
+    "index_bytes": 1,
+    "candidate_fingerprint": "e67d5baccf816b64fcfcd41adbb07da8ddbd851b570cc7ddff737dcf96ea066c",
+    "score_range": [
+      -3.2698176667141876,
+      3.53278226399017
+    ],
+    "checks": {
+      "test_and_template_pairs_identical": true,
+      "submission_pairs_identical_to_test": true,
+      "candidate_pairs_unique_and_nonempty": true,
+      "all_scores_finite": true,
+      "packed_fingerprint_matches_test": true,
+      "packed_slot_count_exact": true,
+      "packed_indices_in_range_and_unique_per_search": true,
+      "every_packed_top10_matches_scores_and_lexical_ties": true
+    },
+    "files": {
+      "test": {
+        "file": "test.csv.gz",
+        "bytes": 59062323,
+        "sha256": "77a09b9b08742985b896bce4761c7845cccf97dcf5a61f43bca470c36cefde48"
+      },
+      "template": {
+        "file": "sample_submission.csv",
+        "bytes": 54859422,
+        "sha256": "37291996208cacd7c8b7f8f09b74b565c734730b31c10931d0a616ca73adda38"
+      },
+      "submission": {
+        "file": "submission.csv",
+        "bytes": 69043945,
+        "sha256": "26d2807ad6ceff9dd9b94dd6d9336c5713e816726cddf448a28245eea7b5bade"
+      },
+      "packed": {
+        "file": "submission-top10.txt",
+        "bytes": 262262,
+        "sha256": "8998efacacd4c091a25f817b6e23f7649ad2bd344eeb0a8746bc41743c21b882"
+      }
+    }
+  },
+  "reproduction": {
+    "candidate_rows": 979632,
+    "searches": 29368,
+    "test": {
+      "file": "test.csv.gz",
+      "bytes": 59062323,
+      "sha256": "77a09b9b08742985b896bce4761c7845cccf97dcf5a61f43bca470c36cefde48"
+    },
+    "feature_count": 96,
+    "lexical_state_unchanged": true,
+    "score_range": [
+      -3.2698176667141876,
+      3.53278226399017
+    ],
+    "all_predictions_exactly_reproduced": true,
+    "max_prediction_difference": 0.0,
+    "method": "reload model/IDF and rebuild all test features in the current process; compare every CSV score"
+  },
+  "fit_predict_check_ran_as_separate_cli_processes": true,
+  "comparison_with_previous_87_feature_answer": {
+    "candidate_rows": 979632,
+    "searches": 29368,
+    "top10_slots": 287393,
+    "queries_with_same_ordered_top10": 1390,
+    "queries_with_changed_ordered_top10": 27978,
+    "queries_with_changed_top1": 6760,
+    "mean_top10_overlap_fraction": 0.9037489784799783,
+    "note": "Unlabeled test comparison: ranking changes do not measure quality."
+  },
+  "late_day4": {
+    "base_87": 0.2992423803155498,
+    "candidate_96": 0.32746992373322736,
+    "delta": 0.028227543417677674,
+    "paired_95_interval": [
+      0.024937781994483033,
+      0.03165593535886373
+    ],
+    "eligible_searches": 6397,
+    "selection_or_promotion_allowed": false
+  },
+  "tests": {
+    "isolated_source_archive": {
+      "passed": 100,
+      "failed": 0,
+      "log": "artifacts/final_delivery/tests.txt",
+      "log_included": false
+    }
+  },
+  "commands": [
+    "bootcamp-answer fit --model artifacts/answer_96/model --threads 2",
+    "bootcamp-answer predict --model artifacts/answer_96/model --output artifacts/answer_96/submission.csv --report artifacts/answer_96/prediction.json --threads 2",
+    "bootcamp-answer pack --submission artifacts/answer_96/submission.csv --output artifacts/answer_96/submission-top10.txt",
+    "bootcamp-answer verify --submission artifacts/answer_96/submission.csv --packed artifacts/answer_96/submission-top10.txt --report artifacts/answer_96/verification.json",
+    "bootcamp-answer check --model artifacts/answer_96/model --output artifacts/answer_96/submission.csv --report artifacts/answer_96/reproduction.json --threads 2"
+  ],
+  "source_bundle": {
+    "path": "dist/bootcamp-solution.zip",
+    "required_source_files": 51,
+    "generated_members": [
+      "README_RUN.txt",
+      "MANIFEST.json"
+    ],
+    "data_or_models_included": false
+  },
+  "local_outputs": [
+    "dist/bootcamp-solution.zip",
+    "dist/submission.csv",
+    "dist/submission-top10.txt"
+  ],
+  "external_quality_measured": false,
+  "final_96_feature_answer_submitted": false,
+  "note": "Format and exact reproducibility are verified locally. Hidden-test quality of the 96-feature release is unmeasured. The published Stepik score belongs to the previous 87-feature answer."
+}

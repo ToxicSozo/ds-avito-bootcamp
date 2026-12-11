@@ -1,0 +1,122 @@
+{
+  "date": "2026-12-11",
+  "status": "complete_local_only",
+  "stepik": {
+    "steps_read": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "previous_87_feature_ndcg_at_10": 0.29733137,
+    "eligible_searches": 10466,
+    "final_96_feature_answer_submitted": false,
+    "code_link_submitted": false,
+    "actions_during_review": "read only; no Stepik submission"
+  },
+  "course": {
+    "url": "https://lms.itmo.ru/course/view.php?id=293",
+    "reviewed": "course outline, algorithm evaluation page, relevant sections of chapters 5, 8 and 10",
+    "not_claimed": "not every course video was watched",
+    "applied": [
+      "whole-search temporal splits with a full-day gap",
+      "separate model selection and confirmation",
+      "tree-depth and tree-count capacity checks",
+      "paired bootstrap by search"
+    ]
+  },
+  "github": [
+    {
+      "repository": "https://github.com/KamilYariev/Avito-Data-Science-Bootcamp",
+      "commit": "1b5d7e02d97f1085fa21548a639e42c24fec5e28"
+    },
+    {
+      "repository": "https://github.com/nadi1920/testovoe-avito",
+      "commit": "9199c135c61433c5756897d03188691eb9f2fc00"
+    },
+    {
+      "repository": "https://github.com/byteguru8211/KovalevAvito2027BootcampTestTask",
+      "commit": "2eaf650420423313e2818b34462df178a4eb4144"
+    },
+    {
+      "repository": "https://github.com/9ecolla/avito-ds-bootcamp-ranking",
+      "commit": "c9b0b259d3d2823bc4040c292fcaecfade9af43c"
+    },
+    {
+      "repository": "https://github.com/InfiniteMeltdown/Avito-BootCamp2",
+      "commit": "286ca3916300d8aa1df0333859ef766323cc8276"
+    }
+  ],
+  "foreign_code_executed": false,
+  "model_decisions": {
+    "final_features": 96,
+    "final_trees": 575,
+    "peer_features_promoted": true,
+    "1000_trees_promoted": false,
+    "capacity_report": "reports/capacity_20261211.json",
+    "peer_report": "reports/peers_20261211.json",
+    "late_day4": {
+      "base_87": 0.2992423803155498,
+      "candidate_96": 0.32746992373322736,
+      "delta": 0.028227543417677674,
+      "paired_95_interval": [
+        0.024937781994483033,
+        0.03165593535886373
+      ],
+      "eligible_searches": 6397,
+      "selection_or_promotion_allowed": false
+    }
+  },
+  "code_review": {
+    "critical_findings": 0,
+    "label_leakage_found": false,
+    "fixes": [
+      "validate every configured model parameter and the feature-schema hash when loading",
+      "remove external baseline references; always retrain comparable models and IDF",
+      "validate experiment targets and nonempty temporal windows",
+      "fingerprint late-check experiment sources",
+      "remove unused prefix features and legacy ensemble helpers",
+      "make every deliverable file mandatory in the source bundle",
+      "test imports and fingerprints from a real extracted archive"
+    ],
+    "context_optimization_check": {
+      "rows": 2000,
+      "columns": 9,
+      "previous_and_optimized_features_exactly_equal": true
+    }
+  },
+  "tests": {
+    "isolated_source_archive": {
+      "passed": 100,
+      "failed": 0,
+      "log": "artifacts/final_delivery/tests.txt",
+      "note": "Synthetic tests; log is local evidence and is not included in the source archive"
+    },
+    "entry_points_checked": [
+      "bootcamp-answer --help",
+      "python -m bootcamp_pipeline --help",
+      "python -m experiments.capacity --help",
+      "python -m experiments.peer_search --help"
+    ],
+    "uv_lock_check": true,
+    "broken_relative_markdown_links": 0,
+    "required_source_files": 51
+  },
+  "limitations": [
+    "Days 2 and 3 are reused development windows, not blind tests",
+    "No common independent rerun of competitor repositories",
+    "No claim of a globally optimal model",
+    "One seed does not estimate all training variability",
+    "Peer features require the complete candidate batch for each prediction day",
+    "Historical Stepik score does not measure the final 96-feature release"
+  ],
+  "final_run": {
+    "report": "reports/final_run_96.json",
+    "candidate_rows": 979632,
+    "searches": 29368,
+    "top10_slots": 287393,
+    "all_predictions_exactly_reproduced": true,
+    "every_packed_top10_verified": true,
+    "external_quality_measured": false
+  }
+}

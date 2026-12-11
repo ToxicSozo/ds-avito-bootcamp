@@ -1,0 +1,478 @@
+{
+  "status": "complete",
+  "input": {
+    "file": "train.csv.gz",
+    "bytes": 195562149,
+    "sha256": "fa744dbefb700509a3905f1f2f768541f71368846681ffa4083a590fe2b467d8"
+  },
+  "source_sha256": "021f89534bcf54c5f577815cb746b06274a2c7e040dd8f120e303ba44133a396",
+  "feature_sources": {
+    "lexical_release.py": "2198e641d9565b9ffe8c324b5d76f452e05e3432814e56ee5338cd70b228a435",
+    "text_features.py": "43c1e3d2739edff786131769d4b59595546775a88be4db6e5d39e2b003d4f6db",
+    "context_features.py": "0946904905702c59582965e5ce07fac05bbc0bafec622da32047915ea9c74173"
+  },
+  "experiment_sha256": "6bea5166df7b6947b49e5145298f3a4f9115d2a8819776f08d9336795d1e3b80",
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "catboost": "1.2.10"
+  },
+  "checkpoints": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    575,
+    650,
+    800,
+    1000,
+    1200
+  ],
+  "protocol": {
+    "selection": "train day0 -> day2; maximize exact linear NDCG@10",
+    "confirmation": "train days0,1 -> day3; fixed candidate vs575",
+    "promotion": "positive day2 delta and day3 paired 95% CI lower bound >0",
+    "caveat": "Reused development windows; no selection-bias correction",
+    "day4_used": false,
+    "test_used": false
+  },
+  "selection": {
+    "train_days": [
+      0
+    ],
+    "validation_day": 2,
+    "gap_days": 1,
+    "training_rows": 221187,
+    "eligible_validation_searches": 5958,
+    "features": [
+      "pctr",
+      "pctr_missing",
+      "pctr_log1p",
+      "price",
+      "price_missing",
+      "price_log1p",
+      "item_age_days",
+      "item_age_days_missing",
+      "item_age_days_log1p",
+      "day",
+      "day_missing",
+      "day_log1p",
+      "category",
+      "category_missing",
+      "location_id",
+      "location_id_missing",
+      "search_candidate_count",
+      "price_search_median",
+      "price_to_search_median",
+      "price_minus_search_median",
+      "price_search_rank_pct",
+      "pctr_search_mean",
+      "pctr_minus_search_mean",
+      "pctr_search_max",
+      "pctr_to_search_max",
+      "pctr_search_rank_pct",
+      "user_known",
+      "user_known_missing",
+      "user_history_present",
+      "user_history_present_missing",
+      "user_views_7d",
+      "user_views_7d_missing",
+      "user_views_7d_log1p",
+      "user_item_views_7d",
+      "user_item_views_7d_missing",
+      "user_item_views_7d_log1p",
+      "user_logcat_views_7d",
+      "user_logcat_views_7d_missing",
+      "user_logcat_views_7d_log1p",
+      "user_item_hours_since_view",
+      "user_item_hours_since_view_missing",
+      "user_item_hours_since_view_log1p",
+      "user_logcat_view_share_7d",
+      "user_logcat_view_share_7d_missing",
+      "user_logcat_view_share_7d_log1p",
+      "user_logcat_hours_since_view",
+      "user_logcat_hours_since_view_missing",
+      "user_logcat_hours_since_view_log1p",
+      "user_logcat_median_view_price_7d",
+      "user_logcat_median_view_price_7d_missing",
+      "user_logcat_median_view_price_7d_log1p",
+      "price_vs_user_logcat_median_7d",
+      "price_vs_user_logcat_median_7d_missing",
+      "query_missing",
+      "title_missing",
+      "query_redacted",
+      "title_redacted",
+      "query_char_count",
+      "title_char_count",
+      "query_word_count",
+      "title_word_count",
+      "query_unique_word_count",
+      "title_unique_word_count",
+      "query_title_shared_words",
+      "query_title_query_coverage",
+      "query_title_title_coverage",
+      "query_title_jaccard",
+      "query_title_exact_match",
+      "query_in_title_phrase",
+      "pctr_search_std",
+      "pctr_search_z",
+      "age_search_median",
+      "age_minus_search_median",
+      "age_search_rank_pct",
+      "location_search_share",
+      "coverage_search_rank_pct",
+      "jaccard_search_rank_pct",
+      "coverage_minus_search_mean",
+      "char_ngram_cosine",
+      "char_ngram_jaccard",
+      "char_query_coverage",
+      "char_cosine_rank_pct",
+      "idf_query_coverage",
+      "idf_title_coverage",
+      "idf_jaccard",
+      "word_tfidf_cosine",
+      "idf_coverage_rank_pct"
+    ],
+    "idf_documents": 577113,
+    "idf_before_target_filter": true,
+    "sample_fraction": 1.0,
+    "curve": [
+      {
+        "trees": 100,
+        "ndcg_at_10": 0.3017649601662149
+      },
+      {
+        "trees": 200,
+        "ndcg_at_10": 0.3025733011409518
+      },
+      {
+        "trees": 300,
+        "ndcg_at_10": 0.30375669918469933
+      },
+      {
+        "trees": 400,
+        "ndcg_at_10": 0.3056295249386481
+      },
+      {
+        "trees": 500,
+        "ndcg_at_10": 0.3063711761108311
+      },
+      {
+        "trees": 575,
+        "ndcg_at_10": 0.30655422047771613
+      },
+      {
+        "trees": 650,
+        "ndcg_at_10": 0.3066896002745306
+      },
+      {
+        "trees": 800,
+        "ndcg_at_10": 0.308383599588326
+      },
+      {
+        "trees": 1000,
+        "ndcg_at_10": 0.30852638574664976
+      },
+      {
+        "trees": 1200,
+        "ndcg_at_10": 0.30846043226775854
+      }
+    ],
+    "selected_trees": 1000,
+    "vs_575": {
+      "100": {
+        "eligible_searches": 5958,
+        "mean_delta": -0.00478926031150128,
+        "bootstrap_95_percent_interval": [
+          -0.007643946366769438,
+          -0.0017892191100310861
+        ],
+        "fraction_improved": 0.20778784827123195,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "200": {
+        "eligible_searches": 5958,
+        "mean_delta": -0.003980919336764328,
+        "bootstrap_95_percent_interval": [
+          -0.006367855073485984,
+          -0.0014519488562576752
+        ],
+        "fraction_improved": 0.18546492111446794,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "300": {
+        "eligible_searches": 5958,
+        "mean_delta": -0.002797521293016831,
+        "bootstrap_95_percent_interval": [
+          -0.004890683920919117,
+          -0.000720163652677254
+        ],
+        "fraction_improved": 0.1639812017455522,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "400": {
+        "eligible_searches": 5958,
+        "mean_delta": -0.000924695539068031,
+        "bootstrap_95_percent_interval": [
+          -0.002691779455333321,
+          0.0006464818930070918
+        ],
+        "fraction_improved": 0.13108425646189997,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "500": {
+        "eligible_searches": 5958,
+        "mean_delta": -0.00018304436688505529,
+        "bootstrap_95_percent_interval": [
+          -0.0013141898998151559,
+          0.0009466066918174314
+        ],
+        "fraction_improved": 0.07787848271231958,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "575": {
+        "eligible_searches": 5958,
+        "mean_delta": 0.0,
+        "bootstrap_95_percent_interval": [
+          0.0,
+          0.0
+        ],
+        "fraction_improved": 0.0,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "650": {
+        "eligible_searches": 5958,
+        "mean_delta": 0.0001353797968144756,
+        "bootstrap_95_percent_interval": [
+          -0.0007880264797238409,
+          0.0010938911809149114
+        ],
+        "fraction_improved": 0.07670359180933199,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "800": {
+        "eligible_searches": 5958,
+        "mean_delta": 0.001829379110609848,
+        "bootstrap_95_percent_interval": [
+          0.0003116585875502755,
+          0.00327305001173308
+        ],
+        "fraction_improved": 0.1352802954011413,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "1000": {
+        "eligible_searches": 5958,
+        "mean_delta": 0.0019721652689336233,
+        "bootstrap_95_percent_interval": [
+          7.039880609625036e-05,
+          0.0038085593017955824
+        ],
+        "fraction_improved": 0.17589795233299765,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "1200": {
+        "eligible_searches": 5958,
+        "mean_delta": 0.0019062117900423823,
+        "bootstrap_95_percent_interval": [
+          -0.0003722478322786659,
+          0.0040323477684467745
+        ],
+        "fraction_improved": 0.19503188989593823,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      }
+    },
+    "elapsed_seconds": 456.59300000000803,
+    "parameters": {
+      "iterations": 1200,
+      "learning_rate": 0.05,
+      "depth": 6,
+      "l2_leaf_reg": 5.0,
+      "loss_function": "YetiRank:mode=NDCG;top=10;dcg_type=Base;dcg_denominator=LogPosition",
+      "nan_mode": "Min",
+      "thread_count": 2,
+      "random_seed": 42,
+      "verbose": false,
+      "eval_metric": "NDCG:top=10;type=Base;denominator=LogPosition",
+      "allow_writing_files": false,
+      "task_type": "CPU"
+    }
+  },
+  "confirmation": {
+    "train_days": [
+      0,
+      1
+    ],
+    "validation_day": 3,
+    "gap_days": 1,
+    "training_rows": 436885,
+    "eligible_validation_searches": 5938,
+    "features": [
+      "pctr",
+      "pctr_missing",
+      "pctr_log1p",
+      "price",
+      "price_missing",
+      "price_log1p",
+      "item_age_days",
+      "item_age_days_missing",
+      "item_age_days_log1p",
+      "day",
+      "day_missing",
+      "day_log1p",
+      "category",
+      "category_missing",
+      "location_id",
+      "location_id_missing",
+      "search_candidate_count",
+      "price_search_median",
+      "price_to_search_median",
+      "price_minus_search_median",
+      "price_search_rank_pct",
+      "pctr_search_mean",
+      "pctr_minus_search_mean",
+      "pctr_search_max",
+      "pctr_to_search_max",
+      "pctr_search_rank_pct",
+      "user_known",
+      "user_known_missing",
+      "user_history_present",
+      "user_history_present_missing",
+      "user_views_7d",
+      "user_views_7d_missing",
+      "user_views_7d_log1p",
+      "user_item_views_7d",
+      "user_item_views_7d_missing",
+      "user_item_views_7d_log1p",
+      "user_logcat_views_7d",
+      "user_logcat_views_7d_missing",
+      "user_logcat_views_7d_log1p",
+      "user_item_hours_since_view",
+      "user_item_hours_since_view_missing",
+      "user_item_hours_since_view_log1p",
+      "user_logcat_view_share_7d",
+      "user_logcat_view_share_7d_missing",
+      "user_logcat_view_share_7d_log1p",
+      "user_logcat_hours_since_view",
+      "user_logcat_hours_since_view_missing",
+      "user_logcat_hours_since_view_log1p",
+      "user_logcat_median_view_price_7d",
+      "user_logcat_median_view_price_7d_missing",
+      "user_logcat_median_view_price_7d_log1p",
+      "price_vs_user_logcat_median_7d",
+      "price_vs_user_logcat_median_7d_missing",
+      "query_missing",
+      "title_missing",
+      "query_redacted",
+      "title_redacted",
+      "query_char_count",
+      "title_char_count",
+      "query_word_count",
+      "title_word_count",
+      "query_unique_word_count",
+      "title_unique_word_count",
+      "query_title_shared_words",
+      "query_title_query_coverage",
+      "query_title_title_coverage",
+      "query_title_jaccard",
+      "query_title_exact_match",
+      "query_in_title_phrase",
+      "pctr_search_std",
+      "pctr_search_z",
+      "age_search_median",
+      "age_minus_search_median",
+      "age_search_rank_pct",
+      "location_search_share",
+      "coverage_search_rank_pct",
+      "jaccard_search_rank_pct",
+      "coverage_minus_search_mean",
+      "char_ngram_cosine",
+      "char_ngram_jaccard",
+      "char_query_coverage",
+      "char_cosine_rank_pct",
+      "idf_query_coverage",
+      "idf_title_coverage",
+      "idf_jaccard",
+      "word_tfidf_cosine",
+      "idf_coverage_rank_pct"
+    ],
+    "idf_documents": 1100744,
+    "idf_before_target_filter": true,
+    "sample_fraction": 1.0,
+    "curve": [
+      {
+        "trees": 575,
+        "ndcg_at_10": 0.29305924933607846
+      },
+      {
+        "trees": 1000,
+        "ndcg_at_10": 0.2942957314719266
+      }
+    ],
+    "selected_trees": 1000,
+    "vs_575": {
+      "575": {
+        "eligible_searches": 5938,
+        "mean_delta": 0.0,
+        "bootstrap_95_percent_interval": [
+          0.0,
+          0.0
+        ],
+        "fraction_improved": 0.0,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      },
+      "1000": {
+        "eligible_searches": 5938,
+        "mean_delta": 0.0012364821358481625,
+        "bootstrap_95_percent_interval": [
+          -0.0006184866156279438,
+          0.003104904460954365
+        ],
+        "fraction_improved": 0.16217581677332435,
+        "bootstrap_draws": 1000,
+        "assumption": "paired searches are independent; conditional on this split",
+        "selection_caveat": "exploratory if selected on this split; model-selection bias not corrected"
+      }
+    },
+    "elapsed_seconds": 939.8130000000092,
+    "parameters": {
+      "iterations": 1200,
+      "learning_rate": 0.05,
+      "depth": 6,
+      "l2_leaf_reg": 5.0,
+      "loss_function": "YetiRank:mode=NDCG;top=10;dcg_type=Base;dcg_denominator=LogPosition",
+      "nan_mode": "Min",
+      "thread_count": 2,
+      "random_seed": 42,
+      "verbose": false,
+      "eval_metric": "NDCG:top=10;type=Base;denominator=LogPosition",
+      "allow_writing_files": false,
+      "task_type": "CPU"
+    }
+  },
+  "promote_candidate": false
+}

@@ -1,0 +1,56 @@
+.venv/
+.tools/
+__pycache__/
+*.pyc
+*.egg-info/
+materials/*
+!materials/DS Bootcamp Classic ML + LLM 27w1/
+materials/DS Bootcamp Classic ML + LLM 27w1/*
+!materials/DS Bootcamp Classic ML + LLM 27w1/pack_submission.py
+artifacts/
+catboost_info/
+tmp/
+research/
+dist/
+config/
+src/bootcamp_ranker/cli.py
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+
+# Исторические исследования остаются локально. Публичная поставка содержит
+# текущие воспроизводимые эксперименты и доказательства выбора модели.
+/experiments/*
+!/experiments/__init__.py
+!/experiments/common.py
+!/experiments/capacity.py
+!/experiments/peer_search.py
+/scripts/*
+!/scripts/package_solution.py
+!/scripts/verify_submission.py
+/tests/*
+!/tests/test_data.py
+!/tests/test_features.py
+!/tests/test_metrics.py
+!/tests/test_text_features.py
+!/tests/test_pipeline.py
+!/tests/test_lexical_release.py
+!/tests/test_verify_submission.py
+!/tests/test_package.py
+!/tests/test_peer_features.py
+/reports/*
+!/reports/external_evaluation.json
+!/reports/capacity_20261211.json
+!/reports/peers_20261211.json
+!/reports/review_20261211.json
+!/reports/final_run_96.json
+/docs/*
+!/docs/architecture.md
+!/docs/methodology.md
+!/docs/reproduce.md
+!/docs/capacity_experiment.md
+!/docs/review_20261211.md
+!/docs/assets/
+/docs/assets/*
+!/docs/assets/header.svg

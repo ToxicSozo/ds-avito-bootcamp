@@ -1,0 +1,13 @@
+* text=auto eol=lf
+
+# Эти исходники связаны с сохранёнными моделями побайтовыми SHA-256.
+src/bootcamp_ranker/*.py -text
+src/bootcamp_pipeline/context_features.py -text
+src/bootcamp_pipeline/text_features.py -text
+src/bootcamp_pipeline/peer_features.py -text
+src/bootcamp_pipeline/lexical_release.py -text
+
+*.svg text eol=lf
+*.zip -text
+*.cbm -text
+*.gz -text

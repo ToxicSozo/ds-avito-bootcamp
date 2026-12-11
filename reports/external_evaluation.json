@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-10",
+  "status": "historical_previous_87_feature_release",
+  "final_96_feature_release_submitted": false,
+  "metric": "NDCG@10",
+  "ndcg_at_10": 0.29733137,
+  "eligible_searches": 10466,
+  "feature_count": 87,
+  "trees": 575,
+  "answer_file": "artifacts/answer_87/submission-top10.txt",
+  "answer_file_included": false,
+  "answer_bytes": 262066,
+  "answer_sha256": "16201d5348fc31265e3ad1b6223d53d4e20f887b90d24415c3938d9db3a81cbc",
+  "previous_best_observed_score": 0.29042609,
+  "absolute_gain_over_previous_best": 0.00690528,
+  "relative_gain_percent": 2.3776376289058376,
+  "comparison_note": "Соответствие исторических оценок версиям моделей предполагается. По агрегированным оценкам парный интервал значимости не рассчитывается."
+}

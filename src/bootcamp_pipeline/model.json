@@ -1,0 +1,37 @@
+{
+  "format": "ranker-config-3",
+  "variant": "char_idf_peers",
+  "feature_count": 96,
+  "parameters": {
+    "iterations": 575,
+    "depth": 6,
+    "learning_rate": 0.05,
+    "l2_leaf_reg": 5.0,
+    "random_seed": 42
+  },
+  "feature_schema_sha256": "c73fd54f79c431ae5c6563a4d7bc93b6a53b57e80345b9fa156912b3c5b78a45",
+  "source_sha256": "2ed4aa12c388d947650299aa6f9ed8a12b250f8ec4dc17079a8cbc04f4c1a75b",
+  "feature_sources": {
+    "text_features.py": "43c1e3d2739edff786131769d4b59595546775a88be4db6e5d39e2b003d4f6db",
+    "context_features.py": "cbf8956d065380ebe96d80f9c10191c15bc2d8dbda291aa67a543c5133a5d8f0",
+    "peer_features.py": "cb7483359eb46ab79685c1bc6ced9f0c2c69354c9fd6b39ab8ed4517650844cb"
+  },
+  "input": {
+    "file": "train.csv.gz",
+    "bytes": 195562149,
+    "sha256": "fa744dbefb700509a3905f1f2f768541f71368846681ffa4083a590fe2b467d8"
+  },
+  "expected_train_days": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "selection_evidence": {
+    "capacity_report": "reports/capacity_20261211.json",
+    "capacity_promote": false,
+    "peer_features_report": "reports/peers_20261211.json",
+    "peer_features_promote": true
+  }
+}
