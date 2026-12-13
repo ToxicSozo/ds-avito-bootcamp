@@ -8,7 +8,6 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 import tempfile
-import tomllib
 import unittest
 import zipfile
 
@@ -41,7 +40,7 @@ class PackageTests(unittest.TestCase):
     def test_only_allowlisted_sources_enter_archive(self):
         excluded = [
             "reports/old_variants.json", "reports/old_evaluation.json", "experiments/old_private.py",
-            ".env", ".venv/secret.txt", ".tools/uv.exe", "private.py", "private.json",
+            ".env", ".venv/secret.txt", ".tools/tool.exe", "private.py", "private.json",
             "materials/reference/book.pdf", "artifacts/model.cbm", "reports/raw.csv",
             "src/bootcamp_ranker/__pycache__/main.pyc", "src/bootcamp_ranker/nested/private.py",
             "src/bootcamp_ranker.egg-info/PKG-INFO", "tests/private.txt",
@@ -109,16 +108,6 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn("scripts/light_check.py", archive.namelist())
             self.assertIn("docs/methodology.md", archive.namelist())
             self.assertNotIn("scripts/private_script.py", archive.namelist())
-
-    def test_requirements_match_uv_lock(self):
-        project = Path(__file__).resolve().parents[1]
-        lock = tomllib.loads((project / "uv.lock").read_text(encoding="utf-8"))
-        expected = {package["name"]: package["version"] for package in lock["package"]
-                    if package["name"] != "bootcamp-ranker"}
-        actual = dict(line.split("==", 1) for line in
-                      (project / "requirements.txt").read_text(encoding="utf-8").splitlines()
-                      if line and not line.startswith("#"))
-        self.assertEqual(actual, expected)
 
     def test_real_repository_archive_imports_outside_checkout(self):
         project = Path(__file__).resolve().parents[1]

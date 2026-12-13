@@ -3,6 +3,7 @@
 # Source fingerprints must be identical across platforms.
 src/bootcamp_ranker/*.py -text
 
+*.svg text eol=lf
 *.zip -text
 *.cbm -text
 *.gz -text

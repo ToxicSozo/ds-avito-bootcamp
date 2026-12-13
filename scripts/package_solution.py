@@ -18,7 +18,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIRECTORY = Path("data")
 FIXED_FILES = tuple(Path(name) for name in (
     "pyproject.toml",
-    "uv.lock",
     "requirements.txt",
     "README.md",
     ".gitignore",
@@ -59,6 +58,10 @@ FIXED_FILES = tuple(Path(name) for name in (
     "tests/test_peer_features.py",
     "docs/methodology.md",
     "docs/reproduce.md",
+    "docs/assets/cover.svg",
+    "docs/assets/pipeline.svg",
+    "docs/assets/validation.svg",
+    "docs/assets/ndcg.svg",
 ))
 ZIP_TIMESTAMP = (2000, 1, 1, 0, 0, 0)
 RUN_INSTRUCTIONS = """РАНЖИРОВАНИЕ ОБЪЯВЛЕНИЙ
