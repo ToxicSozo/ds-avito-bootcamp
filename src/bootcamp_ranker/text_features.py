@@ -1,4 +1,4 @@
-"""Pairwise character similarity and train-only word-IDF signals."""
+"""Попарное посимвольное сходство и признаки word-IDF по обучающей выборке."""
 
 from collections import Counter
 from functools import lru_cache
@@ -28,10 +28,10 @@ class LexicalSignals:
         self.document_frequency = {}
 
     def fit(self, training_frame):
-        """One document per distinct (item_id, normalized nonempty title).
+        """Один документ на уникальную пару (item_id, нормализованный непустой заголовок).
 
-        Fit on ALL training-window titles, before any label-based query filter.
-        Neither target nor query text is read. Validation/test never enter fit.
+        Обучение на всех заголовках обучающего окна до фильтрации запросов по меткам.
+        Целевая переменная и текст запроса не используются. Валидация и тест в обучение не входят.
         """
         seen, frequency = set(), Counter()
         for item, title in training_frame[["item_id", "title"]].fillna("").itertuples(index=False, name=None):
@@ -50,7 +50,7 @@ class LexicalSignals:
     def idf(self, word):
         if self.documents is None:
             raise ValueError("Fit the training-window document statistics first")
-        # Unseen words use df=0; no validation vocabulary is learned.
+        # Для незнакомых слов df=0; словарь по валидации не строится.
         return 1.0 + math.log((1.0 + self.documents) / (1.0 + self.document_frequency.get(word, 0)))
 
     def save(self, path):

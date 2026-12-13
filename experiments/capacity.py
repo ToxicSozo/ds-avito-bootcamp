@@ -1,7 +1,7 @@
-"""Reproducible capacity audit of the released 87-feature ranker.
+"""Воспроизводимый аудит ёмкости опубликованной модели ранжирования с 87 признаками.
 
-Select on day 2, then evaluate the fixed choice on day 3. Both development
-windows have been used before; neither is an independent final test.
+Выбор выполняется на дне 2, затем зафиксированный вариант оценивается на дне 3. Оба окна
+разработки уже использовались; ни одно не является независимым финальным тестом.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import numpy as np
 import pandas as pd
 from catboost import Pool
 
-from bootcamp_pipeline.lexical_release import build_base_features, feature_sources
-from bootcamp_pipeline.text_features import LexicalSignals
+from bootcamp_ranker.pipeline import build_base_features, feature_sources
+from bootcamp_ranker.text_features import LexicalSignals
 from bootcamp_ranker.provenance import environment, file_identity as input_identity, source_identity
 from bootcamp_ranker.data import DEFAULT_DATA_DIR
 from bootcamp_ranker.evidence import paired_comparison
@@ -29,7 +29,7 @@ CHECKPOINTS = (100, 200, 300, 400, 500, 575, 650, 800, 1000, 1200)
 
 
 def best_checkpoint(curve):
-    """Prefer the smaller model when two checkpoints have exactly equal quality."""
+    """При равном качестве контрольных точек выбирает модель меньшего размера."""
     return max(curve, key=lambda row: (row["ndcg_at_10"], -row["trees"]))["trees"]
 
 
@@ -83,7 +83,7 @@ def run_window(data_path, train_days, valid_day, directory, threads, selected=No
     gc.collect()
     frame.to_csv(directory / "candidates.csv", index=False)
     tables, curve = {}, []
-    # Day 3 is measured only at the reference and the already fixed candidate.
+    # Для дня 3 рассчитываются только эталон и уже выбранный кандидат.
     checkpoints = evaluation_checkpoints(selected)
     for trees in checkpoints:
         pred = model.predict(features, ntree_end=trees, thread_count=threads)

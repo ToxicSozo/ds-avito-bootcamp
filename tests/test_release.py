@@ -1,4 +1,4 @@
-"""Exercise the saved IDF/model lifecycle, isolation and overwrite protection."""
+"""Проверяет жизненный цикл сохранённых IDF и модели, изоляцию и защиту от перезаписи."""
 
 from contextlib import redirect_stdout, redirect_stderr
 import io
@@ -16,17 +16,18 @@ import numpy as np
 import pandas as pd
 
 from bootcamp_ranker.provenance import file_identity as input_identity
-from bootcamp_pipeline import lexical_release as release
-from bootcamp_pipeline.peer_features import peer_features
-from bootcamp_pipeline.text_features import LexicalSignals
+from bootcamp_ranker import pipeline as release
+from bootcamp_ranker.cli import main
+from bootcamp_ranker.peer_features import peer_features
+from bootcamp_ranker.text_features import LexicalSignals
 from test_pipeline import prepare_data
 
 
-class LexicalReleaseTests(unittest.TestCase):
+class ReleaseTests(unittest.TestCase):
     def test_installed_package_and_configuration_work_outside_project(self):
         environment = os.environ.copy()
         environment.pop("PYTHONPATH", None)
-        code = ("from bootcamp_pipeline.lexical_release import DEFAULT_CONFIG, read_json; "
+        code = ("from bootcamp_ranker.pipeline import DEFAULT_CONFIG, read_json; "
                 "print(read_json(DEFAULT_CONFIG)['format'])")
         with tempfile.TemporaryDirectory() as temporary:
             result = subprocess.run([sys.executable, "-c", code], cwd=temporary,
@@ -48,7 +49,7 @@ class LexicalReleaseTests(unittest.TestCase):
         pd.concat([train, constant], ignore_index=True).to_csv(cls.data / "train.csv.gz", index=False)
         test["title"] = "толькотест"
         test.to_csv(cls.data / "test.csv.gz", index=False)
-        evidence = release.read_json(release.DEFAULT_SELECTION)
+        evidence = release.read_json(release.DEFAULT_CONFIG)
         evidence["input"] = input_identity(cls.data / "train.csv.gz")
         cls.selection = cls.root / "selection.json"
         cls.selection.write_text(json.dumps(evidence, ensure_ascii=False), encoding="utf-8")
@@ -79,7 +80,7 @@ class LexicalReleaseTests(unittest.TestCase):
             return peer_features(frame)
 
         with tempfile.TemporaryDirectory() as temporary, redirect_stdout(io.StringIO()):
-            with patch("bootcamp_pipeline.peer_features.peer_features", side_effect=tracked):
+            with patch("bootcamp_ranker.peer_features.peer_features", side_effect=tracked):
                 release.fit_release(Path(temporary) / "model", self.data, self.selection, threads=1)
         self.assertEqual(observed_rows, [242])
 
@@ -136,7 +137,7 @@ class LexicalReleaseTests(unittest.TestCase):
             self.assertFalse((directory / "model/model.cbm").exists())
 
     def test_unknown_runner_or_feature_source_is_rejected(self):
-        for name in ("lexical_release.py", "text_features.py", "peer_features.py"):
+        for name in ("pipeline.py", "text_features.py", "peer_features.py"):
             with self.subTest(source=name), tempfile.TemporaryDirectory() as temporary:
                 directory = Path(temporary) / "model"
                 shutil.copytree(self.model, directory)
@@ -202,7 +203,7 @@ class LexicalReleaseTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 release.predict_release(self.model, path, self.data, threads=1)
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stopped:
-                release.main(["predict", "--model", str(self.model), "--output", str(Path(temporary) / "unused.csv"),
+                main(["predict", "--model", str(self.model), "--output", str(Path(temporary) / "unused.csv"),
                               "--report", str(path)])
             self.assertEqual(stopped.exception.code, 2)
             self.assertEqual(path.read_text(encoding="utf-8"), "keep")

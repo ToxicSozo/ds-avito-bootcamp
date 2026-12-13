@@ -1,1 +1,1 @@
-"""Reproducible research commands, separate from the released ranking pipeline."""
+"""Воспроизводимые исследовательские эксперименты ранжирования."""

@@ -10,9 +10,13 @@ permissions:
 
 jobs:
   tests:
-    name: Python 3.12 · тесты и команды
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: Python 3.12 · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       PYTHONUTF8: '1'
       PYTHONDONTWRITEBYTECODE: '1'
@@ -20,6 +24,8 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
       NUMEXPR_NUM_THREADS: '1'
+      VECLIB_MAXIMUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
     steps:
       - name: Получить исходники
         uses: actions/checkout@v7
@@ -29,11 +35,13 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Установить зависимости
-        run: python -m pip install -e .
+      - name: Установить зафиксированные зависимости
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -e . --no-deps
       - name: Выполнить тесты на синтетических данных
         run: python -m unittest discover -s tests -v
       - name: Проверить точки входа
         run: |
-          python -m bootcamp_pipeline --help
+          python -m bootcamp_ranker --help
           bootcamp-answer --help

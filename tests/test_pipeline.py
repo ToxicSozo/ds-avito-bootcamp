@@ -1,8 +1,8 @@
-"""Synthetic end-to-end checks; these never read real holdout labels.
+"""Сквозные проверки на синтетических данных без чтения реальных меток отложенной выборки.
 
-The model is actually fitted and serialized.  Packing is checked by a
-separate decoder and hand-specified lexical tie examples, not merely by
-calling the official encoder twice.
+Модель действительно обучается и сериализуется. Упаковка проверяется
+отдельным декодером и вручную заданными примерами ничьих, разрешаемых
+лексикографически, а не повторным вызовом официального кодировщика.
 """
 
 import base64
@@ -11,7 +11,6 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 import zlib
@@ -25,9 +24,6 @@ from bootcamp_ranker.model import load_model, new_model, save_model
 from bootcamp_ranker.submission import align_to_template, pack_file, write_predictions
 
 
-FIXTURE_PACKER = Path(__file__).resolve().parents[1] / "materials/DS Bootcamp Classic ML + LLM 27w1/pack_submission.py"
-
-
 def synthetic_frame(days=range(5), searches_per_day=12, candidates=4):
     rows = []
     for day in days:
@@ -37,8 +33,8 @@ def synthetic_frame(days=range(5), searches_per_day=12, candidates=4):
                     "search_id": f"day{day}_query{search:02d}",
                     "item_id": f"item{item:02d}",
                     "day": day,
-                    # The supplied baseline is intentionally worse than a
-                    # simple relation between price and the action label.
+                    # Исходный базовый вариант намеренно хуже
+                    # простой связи цены с меткой действия.
                     "pctr": (item + 1) / 10,
                     "price": 100 * (item + 1) + search,
                     "item_age_days": item,
@@ -69,12 +65,11 @@ def prepare_data(directory: Path, changed_holdout=False):
     train.to_csv(directory / "train.csv.gz", index=False)
     test.to_csv(directory / "test.csv.gz", index=False)
     template.to_csv(directory / "sample_submission.csv", index=False)
-    shutil.copyfile(FIXTURE_PACKER, directory / "pack_submission.py")
     return train, test, template
 
 
 def independent_decode(compact: str, keys: pd.DataFrame):
-    """Decode the documented index format without importing the encoder."""
+    """Декодирует документированный формат индексов без импорта кодировщика."""
     header, fingerprint, encoded = compact.strip().splitlines()
     if header != "BOOTCAMP-TOP10-1":
         raise AssertionError("Unexpected packed format")
@@ -144,7 +139,7 @@ class SubmissionIntegrationTests(unittest.TestCase):
     def test_alignment_retains_template_order_and_matches_scores_by_both_keys(self):
         test = pd.DataFrame({"search_id": ["s2", "s1", "s1"], "item_id": ["a", "a", "b"]})
         template = test.iloc[[2, 0, 1]].reset_index(drop=True)
-        actual = align_to_template(test, [20, 10, 11], template, FIXTURE_PACKER.parent)
+        actual = align_to_template(test, [20, 10, 11], template)
         pd.testing.assert_frame_equal(actual[["search_id", "item_id"]], template)
         self.assertEqual(actual.score.tolist(), [11, 20, 10])
 
@@ -159,13 +154,13 @@ class SubmissionIntegrationTests(unittest.TestCase):
         ]
         for invalid in invalid_tests:
             with self.subTest(invalid=invalid.to_dict()), self.assertRaises(ValueError):
-                align_to_template(invalid, np.zeros(len(invalid)), test, FIXTURE_PACKER.parent)
+                align_to_template(invalid, np.zeros(len(invalid)), test)
         duplicate_template = pd.concat([test.iloc[:1], test.iloc[:1]], ignore_index=True)
         with self.assertRaises(ValueError):
-            align_to_template(test, [0, 1], duplicate_template, FIXTURE_PACKER.parent)
+            align_to_template(test, [0, 1], duplicate_template)
         for scores in ([0], [0, 1, 2], [0, np.nan], [0, np.inf], [[0], [1]]):
             with self.subTest(scores=scores), self.assertRaises(ValueError):
-                align_to_template(test, scores, test, FIXTURE_PACKER.parent)
+                align_to_template(test, scores, test)
 
     def test_official_pack_has_exact_top_ten_lexical_ties_and_fingerprint(self):
         test = pd.DataFrame(
@@ -179,7 +174,6 @@ class SubmissionIntegrationTests(unittest.TestCase):
             directory = Path(temporary)
             test.to_csv(directory / "test.csv.gz", index=False)
             template.assign(score=0).to_csv(directory / "sample_submission.csv", index=False)
-            shutil.copyfile(FIXTURE_PACKER, directory / "pack_submission.py")
             submission = directory / "submission.csv"
             output = directory / "packed.txt"
             write_predictions(test, scores, submission, directory)

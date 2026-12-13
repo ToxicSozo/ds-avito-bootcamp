@@ -1,4 +1,4 @@
-"""Independent verifier fixtures; no official encoder or pipeline imports."""
+"""Фикстуры независимой проверки без импорта официального кодировщика и конвейера."""
 
 import base64
 from contextlib import redirect_stderr, redirect_stdout
@@ -13,7 +13,7 @@ import zlib
 import numpy as np
 import pandas as pd
 
-from scripts.verify_submission import index_dtype, main, verify_submission
+from bootcamp_ranker.verification import index_dtype, main, verify_submission
 
 
 class VerifySubmissionTests(unittest.TestCase):

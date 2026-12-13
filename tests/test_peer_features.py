@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from bootcamp_pipeline.peer_features import peer_features
+from bootcamp_ranker.peer_features import peer_features
 from experiments import capacity, peer_search
 from test_pipeline import prepare_data
 

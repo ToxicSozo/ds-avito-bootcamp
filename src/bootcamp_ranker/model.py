@@ -1,4 +1,4 @@
-"""CPU CatBoost ranker construction and serialization."""
+"""Создание и сериализация ранжирующей модели CatBoost для CPU."""
 
 from __future__ import annotations
 

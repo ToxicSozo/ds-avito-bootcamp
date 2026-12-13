@@ -1,4 +1,4 @@
-"""Nine label-free, query-local context features."""
+"""Девять контекстных признаков внутри запроса без использования меток."""
 
 import numpy as np
 import pandas as pd
@@ -14,7 +14,7 @@ CONTEXT = [
 
 
 def extra_features(frame, base):
-    """Compute only the context columns used by the final and baseline models."""
+    """Вычисляет только контекстные столбцы итоговой и базовой моделей."""
     groups = pd.factorize(frame.search_id.astype("string"), sort=False)[0]
     pctr = pd.Series(base.pctr.to_numpy())
     age = pd.Series(base.item_age_days.to_numpy())

@@ -1,4 +1,4 @@
-"""Paired query-level comparisons, with explicit uncertainty assumptions."""
+"""Парные сравнения по запросам с явными предположениями о неопределённости."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ import pandas as pd
 
 def paired_comparison(candidate: pd.DataFrame, baseline: pd.DataFrame,
                       seed: int = 42, draws: int = 1000) -> dict:
-    """Bootstrap matched searches, not individual candidate rows.
+    """Бутстреп сопоставленных поисков, а не отдельных строк кандидатов.
 
-    The interval is conditional on this split and assumes independent searches.
-    Repeated users/items and temporal dependence may make it overconfident;
-    it is not proof of improvement on the hidden test set.  The interval
-    does not correct model-selection bias when this split selected the model.
+    Интервал условен при фиксированном разбиении и предполагает независимость поисков.
+    Повторяющиеся пользователи и объекты, а также временная зависимость могут
+    сделать его чрезмерно уверенным; он не доказывает улучшение на скрытом тесте.
+    Интервал не учитывает смещение выбора модели, если модель выбрана на этом разбиении.
     """
     if draws < 1:
         raise ValueError("draws must be positive")

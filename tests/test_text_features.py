@@ -1,4 +1,4 @@
-"""Train-only IDF isolation, normalization, similarity and positional alignment."""
+"""Изоляция IDF обучающей выборки, нормализация, сходство и выравнивание по позициям."""
 
 import copy
 import math
@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from bootcamp_pipeline.text_features import LexicalSignals, tokens
+from bootcamp_ranker.text_features import LexicalSignals, tokens
 
 
 def corpus():

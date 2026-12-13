@@ -1,8 +1,8 @@
-"""Exact local copy of the competition's documented ranking metric.
+"""Точная локальная копия документированной метрики ранжирования соревнования.
 
-This metric deliberately uses *linear* gains (0, 1, 3).  Tied predictions
-are resolved by the string item identifier, as in the official packer.
-Only searches with a positive action contribute to the final mean.
+Метрика намеренно использует линейные веса (0, 1, 3). При равенстве прогнозов
+порядок определяется строковым идентификатором объекта, как в официальном упаковщике.
+В итоговое среднее входят только поиски с положительным действием.
 """
 
 from __future__ import annotations
@@ -19,15 +19,15 @@ def ndcg_per_search(
     target_col: str = "target",
     k: int = 10,
 ) -> pd.DataFrame:
-    """Return ``search_id, dcg, idcg, ndcg`` in first-seen search order.
+    """Вернуть search_id, dcg, idcg и ndcg в порядке первого появления поисков.
 
-    ``ndcg`` is NaN for searches without an action.  Keeping those rows in
-    this diagnostic table makes the competition's exclusion rule visible.
-    The implementation performs one global sort and NumPy group reductions,
-    rather than invoking a Python function for every search.
+    Значение ndcg равно NaN для поисков без действий. Сохранение этих строк в
+    диагностической таблице показывает правило их исключения в соревновании.
+    Реализация выполняет одну глобальную сортировку и групповые редукции NumPy,
+    не вызывая функцию Python для каждого поиска.
 
-    The optimized ideal DCG calculation relies on the documented target
-    alphabet {0, 1, 3}; other labels are rejected rather than reinterpreted.
+    Оптимизированный расчёт идеального DCG опирается на документированный набор
+    целевых значений {0, 1, 3}; другие метки отклоняются, а не трактуются иначе.
     """
     if isinstance(k, bool) or not isinstance(k, Integral) or k < 1:
         raise ValueError("k must be a positive integer")
@@ -68,7 +68,7 @@ def ndcg_per_search(
     cutoff = min(int(k), n_rows)
     discounts = 1.0 / np.log2(np.arange(cutoff, dtype=np.float64) + 2.0)
 
-    # lexsort's last key is primary: group, descending score, lexical item_id.
+    # Последний ключ lexsort — основной: группа, убывание score, лексикографический item_id.
     order = np.lexsort(
         (identifiers["item_id"].to_numpy(dtype=str), -scores, group_codes)
     )
@@ -93,8 +93,8 @@ def ndcg_per_search(
         group_codes[targets > 0.0], minlength=n_groups
     )
     discount_prefix = np.concatenate(([0.0], np.cumsum(discounts)))
-    # Ideal order is all contacts, then clicks, then zeros.  A contact has
-    # the click's one unit plus two extra units, hence this exact identity.
+    # Идеальный порядок: все контакты, затем клики, затем нули. Контакт даёт
+    # одну единицу за клик и ещё две, отсюда это точное тождество.
     idcg = (
         2.0 * discount_prefix[np.minimum(contact_counts, cutoff)]
         + discount_prefix[np.minimum(positive_counts, cutoff)]
@@ -112,10 +112,10 @@ def ndcg_at_k(
     target_col: str = "target",
     k: int = 10,
 ) -> float:
-    """Mean NDCG across eligible searches, with equal weight per search.
+    """Среднее NDCG по допустимым поискам с одинаковым весом каждого поиска.
 
-    An input with no positive-action search has no defined competition mean
-    and raises ``ValueError`` instead of silently reporting a valid score.
+    Если ни в одном поиске нет положительного действия, среднее соревнования
+    не определено: вызывается ValueError вместо молчаливого возврата оценки.
     """
     per_search = ndcg_per_search(frame, score_col, target_col, k)
     eligible = per_search["idcg"] > 0.0

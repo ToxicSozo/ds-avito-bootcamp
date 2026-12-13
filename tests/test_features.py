@@ -1,4 +1,4 @@
-"""Leakage, alignment, numerical, and text relevance checks for features."""
+"""Проверки признаков на утечки, выравнивание, численную корректность и текстовую релевантность."""
 
 import unittest
 

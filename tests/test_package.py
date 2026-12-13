@@ -1,4 +1,4 @@
-"""Verify the public source bundle's boundaries, hashes, and reproducibility."""
+"""Проверяет границы, хеши и воспроизводимость публичного пакета исходников."""
 
 import hashlib
 import importlib.util
@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 
@@ -24,14 +25,9 @@ class PackageTests(unittest.TestCase):
         self.root = Path(self.temporary.name) / "project"
         self.root.mkdir()
         for relative in package.FIXED_FILES:
-            payload = b"{}\n" if relative.as_posix().startswith("reports/") else b"required source\n"
-            self.write(relative, payload)
+            self.write(relative, b"required source\n")
         self.write("src/bootcamp_ranker/main.py", b"print('source')\n")
         self.write("tests/test_example.py", b"# a test\n")
-        self.write("reports/external_evaluation.json", json.dumps({
-            "score": 0.3, "sha256": "unchanged", "input": str(self.root / "materials/train.csv.gz"),
-            "nested": [str(self.root / ".venv/Scripts/python.exe")],
-        }).encode("utf-8"))
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -44,14 +40,14 @@ class PackageTests(unittest.TestCase):
 
     def test_only_allowlisted_sources_enter_archive(self):
         excluded = [
-            "reports/itmo_variants.json", "experiments/old_private.py",
+            "reports/old_variants.json", "reports/old_evaluation.json", "experiments/old_private.py",
             ".env", ".venv/secret.txt", ".tools/uv.exe", "private.py", "private.json",
-            "materials/itmo/book.pdf", "artifacts/model.cbm", "reports/raw.csv",
+            "materials/reference/book.pdf", "artifacts/model.cbm", "reports/raw.csv",
             "src/bootcamp_ranker/__pycache__/main.pyc", "src/bootcamp_ranker/nested/private.py",
             "src/bootcamp_ranker.egg-info/PKG-INFO", "tests/private.txt",
-            (package.OFFICIAL_DIRECTORY / "train.csv.gz").as_posix(),
-            (package.OFFICIAL_DIRECTORY / "test.csv.gz").as_posix(),
-            (package.OFFICIAL_DIRECTORY / "sample_submission.csv").as_posix(),
+            (package.DATA_DIRECTORY / "train.csv.gz").as_posix(),
+            (package.DATA_DIRECTORY / "test.csv.gz").as_posix(),
+            (package.DATA_DIRECTORY / "sample_submission.csv").as_posix(),
         ]
         for name in excluded:
             self.write(name, b"EXCLUDED-SENTINEL")
@@ -68,8 +64,11 @@ class PackageTests(unittest.TestCase):
                 self.assertNotIn(b"EXCLUDED-SENTINEL", archive.read(name))
             self.assertIn("README_RUN.txt", names)
             self.assertIn("MANIFEST.json", names)
+            self.assertIn("docs/methodology.md", names)
+            self.assertEqual(set(names) - {"README_RUN.txt", "MANIFEST.json"},
+                             {path.as_posix() for path in package.FIXED_FILES})
 
-    def test_manifest_hashes_match_every_other_member_and_reports_are_portable(self):
+    def test_manifest_hashes_match_every_other_member(self):
         result = package.build_bundle(self.root)
         with zipfile.ZipFile(result["output"]) as archive:
             manifest = json.loads(archive.read("MANIFEST.json"))
@@ -78,11 +77,6 @@ class PackageTests(unittest.TestCase):
                 payload = archive.read(name)
                 self.assertEqual(expected["bytes"], len(payload))
                 self.assertEqual(expected["sha256"], hashlib.sha256(payload).hexdigest())
-            report = json.loads(archive.read("reports/external_evaluation.json"))
-            self.assertEqual(report["score"], 0.3)
-            self.assertEqual(report["sha256"], "unchanged")
-            self.assertEqual(report["input"], "<PROJECT_ROOT>/materials/train.csv.gz")
-            self.assertEqual(report["nested"], ["<PROJECT_ROOT>/.venv/Scripts/python.exe"])
 
     def test_identical_sources_produce_identical_bytes_and_existing_output_is_preserved(self):
         first = self.root / "dist/first.zip"
@@ -105,16 +99,26 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((self.root / "dist/bootcamp-solution.zip").exists())
 
     def test_only_explicitly_named_verifier_is_included(self):
-        self.write("scripts/verify_submission.py", b"# independent verifier\n")
+        self.write("src/bootcamp_ranker/verification.py", b"# independent verifier\n")
         self.write("scripts/light_check.py", b"# bounded local validation\n")
         self.write("docs/methodology.md", b"# study notes\n")
         self.write("scripts/private_script.py", b"EXCLUDED-SENTINEL")
         result = package.build_bundle(self.root)
         with zipfile.ZipFile(result["output"]) as archive:
-            self.assertIn("scripts/verify_submission.py", archive.namelist())
+            self.assertIn("src/bootcamp_ranker/verification.py", archive.namelist())
             self.assertNotIn("scripts/light_check.py", archive.namelist())
             self.assertIn("docs/methodology.md", archive.namelist())
             self.assertNotIn("scripts/private_script.py", archive.namelist())
+
+    def test_requirements_match_uv_lock(self):
+        project = Path(__file__).resolve().parents[1]
+        lock = tomllib.loads((project / "uv.lock").read_text(encoding="utf-8"))
+        expected = {package["name"]: package["version"] for package in lock["package"]
+                    if package["name"] != "bootcamp-ranker"}
+        actual = dict(line.split("==", 1) for line in
+                      (project / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                      if line and not line.startswith("#"))
+        self.assertEqual(actual, expected)
 
     def test_real_repository_archive_imports_outside_checkout(self):
         project = Path(__file__).resolve().parents[1]
@@ -127,7 +131,7 @@ class PackageTests(unittest.TestCase):
                 archive.extractall(extracted)
             code = (
                 "import sys; sys.path.insert(0, " + repr(str(extracted / "src")) + "); "
-                "from bootcamp_pipeline.lexical_release import DEFAULT_CONFIG, read_json; "
+                "from bootcamp_ranker.pipeline import DEFAULT_CONFIG, read_json; "
                 "from bootcamp_ranker.provenance import source_identity; "
                 "c=read_json(DEFAULT_CONFIG); assert c['format']=='ranker-config-3'; "
                 "assert c['feature_count']==96; assert c['source_sha256']==source_identity(); "

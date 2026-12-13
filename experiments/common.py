@@ -1,14 +1,14 @@
-"""Shared full-query experiment IO and exact metric helpers."""
+"""Общие функции ввода-вывода экспериментов по полным запросам и точного расчёта метрик."""
 from __future__ import annotations
 import json
 from pathlib import Path
 import pandas as pd
 from bootcamp_ranker.data import NUMERIC_COLUMNS, TEXT_COLUMNS
 from bootcamp_ranker.metrics import ndcg_per_search
-from bootcamp_runtime.resources import below_normal
+from bootcamp_ranker.resources import below_normal
 
 def load_days(path: Path, days: list[int], chunksize: int = 100_000) -> pd.DataFrame:
-    """Use exactly the main reader's dtypes/NA rules; retain requested days only."""
+    """Использует типы данных и правила NA основного загрузчика; сохраняет только запрошенные дни."""
     header = pd.read_csv(path, nrows=0).columns.tolist()
     types = {name: "string" for name in TEXT_COLUMNS}
     types.update({name: "float32" for name in NUMERIC_COLUMNS if name in header})

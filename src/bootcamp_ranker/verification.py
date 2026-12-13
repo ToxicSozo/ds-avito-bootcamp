@@ -1,8 +1,8 @@
-"""Independently verify the full CSV and compact top-10 answer locally.
+"""Независимая локальная проверка полного CSV и компактного ответа top-10.
 
-This program does not import the official encoder or the training pipeline.
-It decodes the documented binary format and compares every position with
-an independently constructed ranking of the submitted scores.
+Программа не импортирует официальный кодировщик или обучающий конвейер.
+Она декодирует документированный двоичный формат и сравнивает каждую позицию
+с независимо построенным ранжированием отправленных оценок.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import pandas as pd
 
 
 ROOT = Path.cwd()
-DEFAULT_DATA_DIR = ROOT / "materials" / "DS Bootcamp Classic ML + LLM 27w1"
+DEFAULT_DATA_DIR = ROOT / "data"
 KEYS = ["search_id", "item_id"]
 HEADER = "BOOTCAMP-TOP10-1"
 CUTOFF = 10
@@ -56,7 +56,7 @@ def sorted_keys(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def candidate_fingerprint(keys: pd.DataFrame) -> str:
-    """Length-prefixed UTF-8 keys in lexicographic candidate order."""
+    """Ключи UTF-8 с префиксом длины в лексикографическом порядке кандидатов."""
     digest = hashlib.sha256()
     for search, item in keys[KEYS].itertuples(index=False, name=None):
         digest.update(f"{len(search)}:{search}{len(item)}:{item}".encode("utf-8"))
@@ -73,7 +73,7 @@ def index_dtype(maximum_group_size: int) -> np.dtype:
 
 def decode_indices(packed: Path, fingerprint: str, dtype: np.dtype,
                    expected_slots: int) -> np.ndarray:
-    """Decode with a strict output-size bound from the known candidates."""
+    """Декодирование со строгим ограничением размера по известным кандидатам."""
     lines = packed.read_text(encoding="ascii").splitlines()
     if len(lines) != 3 or lines[0] != HEADER:
         raise ValueError("Packed answer must contain the header, fingerprint and payload")
@@ -131,8 +131,8 @@ def verify_submission(data_dir: Path | str, submission: Path | str,
     if len(np.unique(absolute_indices)) != expected_slots:
         raise ValueError("Packed answer repeats a candidate within a search")
 
-    # Candidates are already sorted by the string item ID.  Their absolute
-    # index is therefore an independent lexical tie-breaker within a search.
+    # Кандидаты уже отсортированы по строковому идентификатору объекта.
+    # Поэтому их абсолютный индекс независимо разрешает ничьи внутри поиска.
     order = np.lexsort((np.arange(len(candidates)), -scores, group_codes))
     rank_in_search = np.arange(len(candidates)) - np.repeat(starts, sizes)
     top_order = order[rank_in_search < CUTOFF]
@@ -175,7 +175,7 @@ def main(argv=None):
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--submission", type=Path, default=ROOT / "artifacts" / "submission.csv")
     parser.add_argument("--packed", type=Path, default=ROOT / "artifacts" / "submission-top10.txt")
-    parser.add_argument("--output", type=Path, default=ROOT / "reports" / "submission_verification.json")
+    parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "submission_verification.json")
     args = parser.parse_args(argv)
     try:
         report = verify_submission(args.data_dir, args.submission, args.packed)

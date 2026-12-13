@@ -1,21 +1,20 @@
-"""Train, predict and verify the final 96-feature ranking model."""
+"""Обучение, предсказание и проверка итоговой модели ранжирования на 96 признаках."""
 
 from __future__ import annotations
 
-import argparse
 import gc
 import hashlib
 import json
 from pathlib import Path
-import sys
 import time
 
 
+from .data import DEFAULT_DATA_DIR
+
 PACKAGE_DIR = Path(__file__).resolve().parent
-ROOT = Path.cwd()
-DEFAULT_DATA = ROOT / "materials/DS Bootcamp Classic ML + LLM 27w1"
+
+DEFAULT_DATA = DEFAULT_DATA_DIR
 DEFAULT_CONFIG = PACKAGE_DIR / "model.json"
-DEFAULT_SELECTION = DEFAULT_CONFIG  # Backward-compatible Python keyword.
 CONFIG_FORMAT = "ranker-config-3"
 RELEASE_FORMAT = "ranker-release-1"
 VARIANT = "char_idf_peers"
@@ -45,7 +44,7 @@ def write_json(path, value):
 
 
 def feature_sources():
-    names = ("lexical_release.py", "text_features.py", "context_features.py", "peer_features.py")
+    names = ("pipeline.py", "text_features.py", "context_features.py", "peer_features.py")
     return {name: identity(PACKAGE_DIR / name)["sha256"] for name in names}
 
 
@@ -78,7 +77,7 @@ def expected_training_days(configuration):
 
 
 def checked_selection(selection_path, training_path, threads):
-    """Validate the packaged configuration against code and exact input bytes."""
+    """Проверяет соответствие конфигурации коду и точным байтам входных данных."""
     from bootcamp_ranker.provenance import file_identity, source_identity
 
     report = read_json(selection_path)
@@ -86,7 +85,7 @@ def checked_selection(selection_path, training_path, threads):
     expected = fixed_model(threads).get_params()
     names = ("iterations", "depth", "learning_rate", "l2_leaf_reg", "random_seed")
     expected_sources = {name: sha for name, sha in feature_sources().items()
-                        if name != "lexical_release.py"}
+                        if name != "pipeline.py"}
     schema = report.get("feature_schema_sha256")
     valid_schema = (isinstance(schema, str) and len(schema) == 64
                     and all(character in "0123456789abcdef" for character in schema))
@@ -110,10 +109,10 @@ def checked_selection(selection_path, training_path, threads):
 
 
 def build_base_features(frame, lexical, columns=None):
-    """Build the 87-feature baseline used by the capacity experiment."""
+    """Строит базовый набор из 87 признаков для эксперимента с ёмкостью модели."""
     import pandas as pd
     from bootcamp_ranker.features import build_features
-    from bootcamp_pipeline.context_features import CONTEXT, extra_features
+    from bootcamp_ranker.context_features import CONTEXT, extra_features
 
     base = build_features(frame, "text")
     features = pd.concat([base, extra_features(frame, base)[CONTEXT], lexical.transform(frame)], axis=1)
@@ -124,9 +123,9 @@ def build_base_features(frame, lexical, columns=None):
 
 
 def build_release_features(frame, lexical, columns=None, peers=None):
-    """Build final features; precomputed peers must align with the full input batch."""
+    """Строит итоговые признаки; готовые peer-признаки должны соответствовать полному входному набору."""
     import pandas as pd
-    from bootcamp_pipeline.peer_features import peer_features
+    from bootcamp_ranker.peer_features import peer_features
 
     if not frame.index.is_unique:
         raise ValueError("Release features require a unique row index")
@@ -139,15 +138,15 @@ def build_release_features(frame, lexical, columns=None, peers=None):
     return features
 
 
-def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_SELECTION, threads=2):
+def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_CONFIG, threads=2):
     import pandas as pd
     from catboost import Pool
     from bootcamp_ranker.data import read_data
     from bootcamp_ranker.features import CATEGORICAL_FEATURES
     from bootcamp_ranker.model import save_model
     from bootcamp_ranker.provenance import environment, source_identity
-    from bootcamp_pipeline.peer_features import peer_features
-    from bootcamp_pipeline.text_features import LexicalSignals
+    from bootcamp_ranker.peer_features import peer_features
+    from bootcamp_ranker.text_features import LexicalSignals
 
     directory, data_dir = Path(directory), Path(data_dir)
     if directory.exists():
@@ -231,7 +230,7 @@ def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_SELECTION, t
     save_model(model, directory, metadata)
     metadata["artifacts"] = {name: identity(directory / name)
                              for name in ("model.cbm", "lexical_state.json")}
-    # Metadata is written last: only a complete bundle can be loaded.
+    # Метаданные записываются последними: загружать можно только полный комплект.
     (directory / "metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
@@ -243,7 +242,7 @@ def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_SELECTION, t
 def load_bundle(directory):
     from bootcamp_ranker.model import load_model
     from bootcamp_ranker.provenance import source_identity
-    from bootcamp_pipeline.text_features import LexicalSignals
+    from bootcamp_ranker.text_features import LexicalSignals
 
     directory = Path(directory)
     metadata = read_json(directory / "metadata.json")
@@ -378,66 +377,3 @@ def compare_predictions(candidate, baseline):
         "mean_top10_overlap_fraction": float((overlap / sizes).mean()),
         "note": "Unlabeled test comparison: ranking changes do not measure quality.",
     }
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("fit", "predict", "check"):
-        part = commands.add_parser(name)
-        part.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
-        part.add_argument("--threads", type=int, choices=(1, 2), default=2)
-        if name == "fit":
-            part.add_argument("--config", "--selection", dest="selection", type=Path, default=DEFAULT_CONFIG)
-        part.add_argument("--model", type=Path, required=True)
-        if name in {"predict", "check"}:
-            part.add_argument("--output", type=Path, required=True)
-            part.add_argument("--report", type=Path, required=True)
-    compare = commands.add_parser("compare")
-    compare.add_argument("--candidate", type=Path, required=True)
-    compare.add_argument("--baseline", type=Path, required=True)
-    compare.add_argument("--report", type=Path, required=True)
-    pack = commands.add_parser("pack")
-    pack.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
-    pack.add_argument("--submission", type=Path, required=True)
-    pack.add_argument("--output", type=Path, required=True)
-    verify = commands.add_parser("verify")
-    verify.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
-    verify.add_argument("--submission", type=Path, required=True)
-    verify.add_argument("--packed", type=Path, required=True)
-    verify.add_argument("--report", type=Path, required=True)
-    args = parser.parse_args(argv)
-    from bootcamp_runtime.resources import below_normal
-
-    below_normal()
-    try:
-        if getattr(args, "report", None) is not None and args.report.exists():
-            raise FileExistsError(f"Report output already exists: {args.report}")
-        if args.command == "fit":
-            result = fit_release(args.model, args.data_dir, args.selection, args.threads)
-        elif args.command in {"predict", "check"}:
-            result = predict_release(
-                args.model, args.output, args.data_dir, args.threads, check=args.command == "check",
-            )
-            write_json(args.report, result)
-        elif args.command == "compare":
-            result = compare_predictions(args.candidate, args.baseline)
-            write_json(args.report, result)
-        elif args.command == "pack":
-            from bootcamp_ranker.submission import pack_file
-
-            pack_file(args.submission, args.output, args.data_dir)
-            result = {"output": str(args.output.resolve()), **identity(args.output)}
-        elif args.command == "verify":
-            from bootcamp_pipeline.verification import verify_submission
-
-            result = verify_submission(args.data_dir, args.submission, args.packed)
-            write_json(args.report, result)
-    except (OSError, ValueError, KeyError) as error:
-        parser.exit(2, f"Release failed: {error}\n")
-    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

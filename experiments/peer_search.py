@@ -1,4 +1,4 @@
-"""Ablate same-day item comparisons against the 87-feature baseline."""
+"""Абляция сравнений товаров в пределах дня относительно базовой модели с 87 признаками."""
 
 import argparse
 import gc
@@ -10,11 +10,11 @@ import numpy as np
 import pandas as pd
 from catboost import Pool
 
-from bootcamp_pipeline.lexical_release import (
+from bootcamp_ranker.pipeline import (
     BASE_FEATURE_COUNT, build_base_features, feature_sources,
 )
-from bootcamp_pipeline.peer_features import peer_features
-from bootcamp_pipeline.text_features import LexicalSignals
+from bootcamp_ranker.peer_features import peer_features
+from bootcamp_ranker.text_features import LexicalSignals
 from bootcamp_ranker.data import DEFAULT_DATA_DIR
 from bootcamp_ranker.evidence import paired_comparison
 from bootcamp_ranker.features import CATEGORICAL_FEATURES
@@ -48,8 +48,8 @@ def run_window(data_path, days, valid_day, directory, threads):
         raise ValueError("Unexpected ranking targets")
     lexical = LexicalSignals().fit(train)
     lexical.save(directory / "lexical_state.json")
-    # Compute BEFORE filtering by target. Validation zero-action searches are
-    # also part of the unlabelled candidate batch, exactly as they are at test.
+    # Вычисляем ДО фильтрации по целевой переменной. Поиски без действий на валидации
+    # тоже входят в неразмеченный набор кандидатов, как и на тесте.
     peers = peer_features(raw)
     description = {
         "train_days": days,
@@ -84,8 +84,8 @@ def run_window(data_path, days, valid_day, directory, threads):
     del train, valid, peers, xtrain, lexical
     gc.collect()
 
-    # Always retrain both models: an external reference could carry incompatible
-    # parameters, training bytes or lexical state into the comparison.
+    # Всегда переобучаем обе модели: внешний эталон может привнести в сравнение
+    # несовместимые параметры, артефакты обучения или лексическое состояние.
     baseline = new_model(575, 6, 0.05, 42, threads)
     baseline.fit(baseline_pool, verbose=100)
     save_model(baseline, directory / "baseline", {

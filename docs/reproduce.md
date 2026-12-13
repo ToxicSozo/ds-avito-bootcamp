@@ -1,50 +1,46 @@
-# Воспроизведение
+# Воспроизведение и поставка
 
-Основные команды — в [README](../README.md#запуск). Все выходные пути должны быть новыми.
-Данные и release-код проверяются по контрольным суммам.
+Python 3.12. Установка и команды fit, predict, pack, verify — в README.
+Запускайте из корня репозитория с активированным окружением.
+Данные: `data/`. Другой каталог: `--data-dir`.
 
-## Ресурсы
+## Проверка сохранённого прогноза
 
-Обучение и прогноз используют один или два потока. На Windows процесс получает
-пониженный приоритет. Перед запуском можно ограничить численные библиотеки:
-
-```powershell
-$env:OMP_NUM_THREADS = '1'
-$env:OPENBLAS_NUM_THREADS = '1'
-$env:MKL_NUM_THREADS = '1'
-$env:NUMEXPR_NUM_THREADS = '1'
+```bash
+bootcamp-answer check --model artifacts/run/model --output artifacts/run/submission.csv --report artifacts/run/reproduction.json --threads 2
 ```
 
-## Проверка готового ответа
+`check` загружает модель и IDF, заново строит тестовые признаки и требует точного совпадения каждого score с CSV.
+`verify` декодирует компактный ответ, сверяет пары, fingerprint и весь top-10.
+Обе команды работают без скрытых меток. Качество на тесте не оценивают.
 
-После `predict` в новом процессе:
+Комплект: `model.cbm`, `lexical_state.json`, `metadata.json`.
+Метаданные фиксируют схему признаков, параметры, входные файлы и исходники.
+Изменение кода модели меняет fingerprint. Старый комплект отклоняется; обучите модель в новом каталоге.
 
-```powershell
-uv run bootcamp-answer check --model artifacts/run/model --output artifacts/run/submission.csv --report artifacts/run/reproduction.json --threads 2
+## Повторение экспериментов
+
+```bash
+python -m experiments.capacity --output artifacts/new_capacity --threads 2
+python -m experiments.peer_search --output artifacts/new_peers --threads 2
+python -m experiments.peer_search --late-check --output artifacts/new_late_check --threads 2
 ```
 
-Команда `verify` из README отдельно сверяет шаблон, пары, fingerprint и каждое
-место top-10. Эти команды проверяют воспроизводимость и формат, но не знают скрытые метки.
+`capacity`: 100–1200 деревьев, 87 признаков.
+`peer_search`: 87 против 96 признаков, 575 деревьев, дни 2/3.
+`--late-check`: тот же вариант на дне 4, без нового выбора.
+Скрипты сохраняют конфигурацию, прогнозы, метрики, парные интервалы и контрольные суммы в новый каталог.
+Данные и результаты расчётов исключены из Git.
 
-## Эксперименты
+`--threads` задаёт один или два потока CatBoost.
+Windows: пониженный приоритет процесса. macOS/Linux: приоритет не меняется.
 
-```powershell
-uv run python -m experiments.capacity --output artifacts/new_capacity --threads 2
-uv run python -m experiments.peer_search --output artifacts/new_peers --threads 2
-uv run python -m experiments.peer_search --late-check --output artifacts/new_late_check --threads 2
+## Архив для передачи
+
+```bash
+python scripts/package_solution.py --output dist/bootcamp-solution.zip
 ```
 
-Первый скрипт проверяет 100–1200 деревьев на 87 признаках. Второй сравнивает
-87 и 96 признаков при фиксированных 575 деревьях на днях 2/3. `--late-check`
-только оценивает тот же зафиксированный вариант на дне 4, без нового выбора.
-Каждый запуск обучает модели заново и не отправляет ответы в Stepik.
-
-## Архив кода
-
-```powershell
-uv run python scripts/package_solution.py --output dist/bootcamp-solution.zip
-```
-
-Архив не содержит данные и модели. `MANIFEST.json` перечисляет SHA-256 и размер
-каждого файла. В JSON-отчётах абсолютный корень заменяется на `<PROJECT_ROOT>/...`.
-Для сдачи кода на шаге 4 нужен доступный репозиторий или этот архив.
+В архив входят только явно перечисленные исходники, тесты, инструкции, конфигурация и упаковщик.
+`MANIFEST.json`: размер и SHA-256 каждого файла.
+Данные, модели, окружения и локальные результаты исключены. Перезапись архива запрещена.

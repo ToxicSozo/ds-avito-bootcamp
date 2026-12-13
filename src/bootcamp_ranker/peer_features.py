@@ -1,7 +1,7 @@
-"""Label-free comparisons of an item's pctr in searches from the same day.
+"""Сравнения pctr объекта в поисках одного дня без использования меток.
 
-This is a batch feature: all candidate impressions for the prediction day must
-be available. It is not an online feature computed before the day has finished.
+Это пакетный признак: должны быть доступны все показы кандидатов за день
+предсказания. Он не является онлайн-признаком, вычисляемым до конца дня.
 """
 
 import numpy as np
@@ -16,11 +16,11 @@ PEER_COLUMNS = ["item_day_peer_count"] + [
 
 
 def peer_features(frame: pd.DataFrame) -> pd.DataFrame:
-    """Preserve row order; use IDs, day and pctr, never target.
+    """Сохраняет порядок строк; использует идентификаторы, день и pctr, но не target.
 
-    Mean deltas and percentiles compare with other impressions. Max deltas use
-    the same-day group maximum, including the current row. Singletons have zero
-    peers and missing values for all statistics except the peer count.
+    Средние разности и перцентили сравнивают с другими показами. Максимальные
+    разности используют максимум группы за день, включая текущую строку. Для
+    одиночных показов число соседей равно нулю, а остальные статистики отсутствуют.
     """
     if frame[["search_id", "item_id"]].duplicated().any():
         raise ValueError("Peer features require unique candidate pairs")
@@ -45,6 +45,6 @@ def peer_features(frame: pd.DataFrame) -> pd.DataFrame:
         result[prefix + "mean_delta"] = values - (group.transform("sum") - values) / peers
         result[prefix + "max_delta"] = (values - group.transform("max")).where(count.gt(1))
         result[prefix + "std"] = group.transform("std")
-        # Other impressions below this score; tied peers count half.
+        # Доля других показов ниже этой оценки; равные учитываются с весом 0,5.
         result[prefix + "percentile"] = (group.rank(method="average") - 1) / peers
     return result[PEER_COLUMNS].astype("float32")

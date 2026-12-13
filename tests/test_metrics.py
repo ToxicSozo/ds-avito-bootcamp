@@ -1,4 +1,4 @@
-"""Hand-calculated and independent-reference checks for the official metric."""
+"""Проверки официальной метрики ручными расчётами и независимым эталоном."""
 
 import math
 import unittest
@@ -10,7 +10,7 @@ from bootcamp_ranker.metrics import ndcg_at_k, ndcg_per_search
 
 
 def reference_ndcg(frame, k=10):
-    """Small, readable oracle; intentionally not vectorized like production."""
+    """Небольшой понятный эталон; намеренно не векторизован, в отличие от рабочего кода."""
     values = []
     rows = frame.to_dict("records")
     for search in {str(row["search_id"]) for row in rows}:

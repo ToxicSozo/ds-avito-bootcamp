@@ -1,4 +1,4 @@
-"""Independent checks of grouped sampling, chronology, and paired evidence."""
+"""Независимые проверки групповой выборки, хронологии и парных сравнений."""
 
 import tempfile
 import unittest

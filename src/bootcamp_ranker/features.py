@@ -1,8 +1,9 @@
-"""Deterministic, label-free features available at ranking time.
+"""Детерминированные признаки без меток, доступные при ранжировании.
 
-Every feature comes from the current row or the candidates of its search.
-No target statistics or state fitted on a train/validation union are used.
-The three feature sets are nested, enabling an actual history/text ablation.
+Каждый признак получен из текущей строки или кандидатов её поиска.
+Не используются статистики целевой переменной и состояние, полученное при
+обучении на объединении обучающей и валидационной выборок.
+Три набора признаков вложены, что позволяет проверить вклад истории и текста.
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ _WHITESPACE = re.compile(r"\s+")
 
 
 def _float32(values) -> np.ndarray:
-    """Use compact features without ever returning +/- infinity."""
+    """Вернуть компактные признаки без бесконечных значений."""
     with np.errstate(over="ignore", invalid="ignore"):
         result = np.asarray(values, dtype=np.float32).copy()
     result[~np.isfinite(result)] = np.nan
@@ -77,8 +78,8 @@ def _ratio(numerator, denominator) -> np.ndarray:
 
 
 def _text_features(frame: pd.DataFrame) -> dict[str, np.ndarray]:
-    # Bounded caches avoid retaining millions of unique title strings.  They
-    # contain text-derived values only and disappear after this build call.
+    # Ограниченные кэши не удерживают миллионы уникальных заголовков. Они
+    # содержат только значения из текста и освобождаются после этой сборки.
     @lru_cache(maxsize=16384)
     def describe(text: str):
         normalized = unicodedata.normalize("NFKC", text).lower().replace("ё", "е")
@@ -95,8 +96,8 @@ def _text_features(frame: pd.DataFrame) -> dict[str, np.ndarray]:
         t_missing, t_hidden, t_chars, t_words, t_tokens, t_phrase = describe(title)
         shared = len(q_tokens & t_tokens)
         union = len(q_tokens | t_tokens)
-        # Undefined coverage is missing.  In particular two empty strings
-        # never receive a perfect overlap or exact-match score.
+        # Неопределённое покрытие считается пропуском. В частности, две пустые
+        # строки никогда не получают идеальное перекрытие или оценку точного совпадения.
         return (
             float(q_missing), float(t_missing), float(q_hidden), float(t_hidden),
             float(q_chars), float(t_chars), float(q_words), float(t_words),
@@ -117,16 +118,17 @@ def _text_features(frame: pd.DataFrame) -> dict[str, np.ndarray]:
 
 
 def build_features(frame: pd.DataFrame, feature_set: str = "text") -> pd.DataFrame:
-    """Build the fixed ``base``, ``history``, or ``text`` feature matrix.
+    """Построить фиксированную матрицу признаков base, history или text.
 
-    ``search_id`` is used only to compute candidate-relative features and is
-    never returned.  Raw item identifiers, query/title strings, and target
-    are not model columns.  Input row order and index are preserved exactly,
-    including duplicate or nonconsecutive index values.
+    Идентификатор search_id используется только для признаков относительно кандидатов
+    того же поиска и никогда не возвращается. Исходные идентификаторы объектов,
+    строки запросов и заголовков, а также целевая переменная не становятся
+    столбцами модели. Порядок строк и индекс входных данных сохраняются точно,
+    включая повторяющиеся и непоследовательные значения индекса.
 
-    Missing/invalid numeric values remain NaN; division by zero is NaN.
-    Category/location values are strings with a visible missing sentinel.
-    All numeric outputs are float32 to limit memory use on the full data.
+    Пропущенные и недопустимые числа остаются NaN; деление на ноль даёт NaN.
+    Значения категорий и локаций — строки с явным маркером пропуска.
+    Все числовые результаты имеют тип float32 для экономии памяти на полных данных.
     """
     if feature_set not in {"base", "history", "text"}:
         raise ValueError("feature_set must be one of: base, history, text")
@@ -158,8 +160,8 @@ def build_features(frame: pd.DataFrame, feature_set: str = "text") -> pd.DataFra
         result[name] = values.mask(absent, "__MISSING__").to_numpy(dtype=object)
         result[f"{name}_missing"] = absent.to_numpy(dtype=np.float32)
 
-    # Internal positional indices keep pandas from aligning against the
-    # caller's potentially duplicated/nonconsecutive index.
+    # Внутренние позиционные индексы не позволяют pandas выравнивать данные
+    # по индексу вызывающей стороны, который может быть повторяющимся или непоследовательным.
     group_codes, _ = pd.factorize(frame["search_id"].astype("string"), sort=False)
     price = pd.Series(numeric["price"])
     pctr = pd.Series(numeric["pctr"])

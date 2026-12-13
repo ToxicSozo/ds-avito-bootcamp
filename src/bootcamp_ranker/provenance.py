@@ -1,4 +1,4 @@
-"""Input, environment and release-source fingerprints."""
+"""Контрольные отпечатки входных данных, окружения и исходников релиза."""
 
 from __future__ import annotations
 
@@ -9,8 +9,10 @@ import platform
 
 
 SOURCE_FILES = (
-    "__init__.py", "data.py", "evidence.py", "features.py", "metrics.py",
-    "model.py", "provenance.py", "submission.py",
+    "__init__.py", "__main__.py", "_official_packer.py", "cli.py",
+    "context_features.py", "data.py", "evidence.py", "features.py", "metrics.py",
+    "model.py", "peer_features.py", "pipeline.py", "provenance.py",
+    "resources.py", "submission.py", "text_features.py", "verification.py",
 )
 
 
@@ -32,7 +34,7 @@ def environment() -> dict:
 
 
 def source_identity() -> str:
-    """Hash only modules used by the final release, in a stable order."""
+    """Вычислить хеш только модулей финального релиза в стабильном порядке."""
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
     for name in SOURCE_FILES:
