@@ -121,9 +121,10 @@ class PackageTests(unittest.TestCase):
             code = (
                 "import sys; sys.path.insert(0, " + repr(str(extracted / "src")) + "); "
                 "from bootcamp_ranker.pipeline import DEFAULT_CONFIG, read_json; "
-                "from bootcamp_ranker.provenance import source_identity; "
+                "from bootcamp_ranker.provenance import INFERENCE_SOURCE_FILES, source_identity; "
                 "c=read_json(DEFAULT_CONFIG); assert c['format']=='ranker-config-3'; "
-                "assert c['feature_count']==96; assert c['source_sha256']==source_identity(); "
+                "assert c['feature_count']==96; "
+                "assert c['source_sha256']==source_identity(INFERENCE_SOURCE_FILES); "
                 "print('archive import and fingerprints: OK')"
             )
             environment = os.environ.copy()

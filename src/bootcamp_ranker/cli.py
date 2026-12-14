@@ -5,9 +5,11 @@ import json
 from pathlib import Path
 
 from .pipeline import (
-    DEFAULT_CONFIG, DEFAULT_DATA, compare_predictions, fit_release, identity,
+    DEFAULT_CONFIG, DEFAULT_DATA, compare_predictions, fit_release,
     predict_release, write_json,
 )
+from .provenance import file_identity
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -40,6 +42,9 @@ def main(argv=None):
 
     below_normal()
     try:
+        if (args.command in {"predict", "check"}
+                and args.output.resolve() == args.report.resolve()):
+            raise ValueError("Prediction output and report must be different files")
         if getattr(args, "report", None) is not None and args.report.exists():
             raise FileExistsError(f"Report output already exists: {args.report}")
         if args.command == "fit":
@@ -56,7 +61,7 @@ def main(argv=None):
             from bootcamp_ranker.submission import pack_file
 
             pack_file(args.submission, args.output, args.data_dir)
-            result = {"output": str(args.output.resolve()), **identity(args.output)}
+            result = {"output": str(args.output.resolve()), **file_identity(args.output)}
         elif args.command == "verify":
             from bootcamp_ranker.verification import verify_submission
 

@@ -2,7 +2,6 @@
 
 import argparse
 import gc
-import hashlib
 from pathlib import Path
 import time
 
@@ -15,22 +14,26 @@ from bootcamp_ranker.pipeline import (
 )
 from bootcamp_ranker.peer_features import peer_features
 from bootcamp_ranker.text_features import LexicalSignals
-from bootcamp_ranker.data import DEFAULT_DATA_DIR
+from bootcamp_ranker.data import DEFAULT_DATA_DIR, read_data
 from bootcamp_ranker.evidence import paired_comparison
 from bootcamp_ranker.features import CATEGORICAL_FEATURES
 from bootcamp_ranker.model import new_model, save_model
-from bootcamp_ranker.provenance import environment, file_identity as input_identity, source_identity
-from experiments.common import below_normal, evaluate, load_days, write_json
+from bootcamp_ranker.provenance import (
+    environment, file_identity as input_identity, source_identity, staging_directory,
+)
+from bootcamp_ranker.resources import below_normal
+from experiments.common import evaluate, experiment_sources, split_window, write_json
 
 
 def experiment_identity(data_dir):
+    features = feature_sources()
     return {
         "input": input_identity(Path(data_dir) / "train.csv.gz"),
         "source_sha256": source_identity(),
-        "feature_sources": feature_sources(),
+        "feature_sources": features,
         "experimental_sources": {
-            "peer_search.py": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            "peer_features.py": feature_sources()["peer_features.py"],
+            **experiment_sources("peer_search.py"),
+            "peer_features.py": features["peer_features.py"],
         },
         "environment": environment(),
     }
@@ -39,11 +42,8 @@ def experiment_identity(data_dir):
 def run_window(data_path, days, valid_day, directory, threads):
     directory.mkdir()
     started = time.monotonic()
-    raw = load_days(data_path, [*days, valid_day])
-    train = raw.loc[raw.day.isin(days)].copy()
-    valid = raw.loc[raw.day.eq(valid_day)].copy()
-    if max(days) >= valid_day - 1 or set(train.search_id) & set(valid.search_id):
-        raise ValueError("Invalid temporal split")
+    raw = read_data(data_path, chunksize=100_000, days=[*days, valid_day])
+    train, valid = split_window(raw, days, valid_day)
     if not raw.target.isin([0, 1, 3]).all():
         raise ValueError("Unexpected ranking targets")
     lexical = LexicalSignals().fit(train)
@@ -78,14 +78,13 @@ def run_window(data_path, days, valid_day, directory, threads):
         "group_id": pd.factorize(train.search_id, sort=False)[0],
         "cat_features": CATEGORICAL_FEATURES,
     }
-    pool = Pool(xtrain, **pool_arguments)
     base_columns = xtrain.columns[:BASE_FEATURE_COUNT].tolist()
-    baseline_pool = Pool(xtrain[base_columns], **pool_arguments)
-    del train, valid, peers, xtrain, lexical
+    del train, valid, peers, lexical
     gc.collect()
 
     # Всегда переобучаем обе модели: внешний эталон может привнести в сравнение
     # несовместимые параметры, артефакты обучения или лексическое состояние.
+    baseline_pool = Pool(xtrain[base_columns], **pool_arguments)
     baseline = new_model(575, 6, 0.05, 42, threads)
     baseline.fit(baseline_pool, verbose=100)
     save_model(baseline, directory / "baseline", {
@@ -94,7 +93,11 @@ def run_window(data_path, days, valid_day, directory, threads):
     base_prediction = baseline.predict(xvalid[base_columns], thread_count=threads)
     base_table, base_score = evaluate(frame, base_prediction)
     del baseline, baseline_pool
+    gc.collect()
 
+    pool = Pool(xtrain, **pool_arguments)
+    del xtrain
+    gc.collect()
     model = new_model(575, 6, 0.05, 42, threads)
     model.fit(pool, verbose=100, log_cout=lambda text: print(text, end="", flush=True))
     prediction = model.predict(xvalid, thread_count=threads)
@@ -119,15 +122,7 @@ def run_window(data_path, days, valid_day, directory, threads):
     return result
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
-    parser.add_argument("--late-check", action="store_true",
-                        help="Only evaluate the fixed 87-vs-96 comparison on day4; no selection")
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--threads", type=int, choices=(1, 2), default=2)
-    args = parser.parse_args(argv)
-    below_normal()
+def _run(args):
     args.output.mkdir(parents=True, exist_ok=False)
     identity = experiment_identity(args.data_dir)
     if args.late_check:
@@ -179,6 +174,20 @@ def main(argv=None):
         report["promote_candidate"] = False
     report["status"] = "complete"
     write_json(args.output / "results.json", report)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--late-check", action="store_true",
+                        help="Only evaluate the fixed 87-vs-96 comparison on day4; no selection")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--threads", type=int, choices=(1, 2), default=2)
+    args = parser.parse_args(argv)
+    below_normal()
+    with staging_directory(args.output) as output:
+        args.output = output
+        _run(args)
 
 
 if __name__ == "__main__":

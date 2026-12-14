@@ -10,6 +10,7 @@ import time
 
 
 from .data import DEFAULT_DATA_DIR
+from .provenance import INFERENCE_SOURCE_FILES, file_identity, staging_directory, staging_file
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -22,30 +23,43 @@ BASE_FEATURE_COUNT = 87
 FEATURE_COUNT = 96
 
 
-def identity(path):
-    path = Path(path)
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(4 * 1024 * 1024), b""):
-            digest.update(chunk)
-    return {"bytes": path.stat().st_size, "sha256": digest.hexdigest()}
-
-
 def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
 def write_json(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8") as handle:
-        json.dump(value, handle, ensure_ascii=False, indent=2, allow_nan=False)
-        handle.write("\n")
+    with staging_file(path) as staging:
+        with staging.open("w", encoding="utf-8") as handle:
+            json.dump(value, handle, ensure_ascii=False, indent=2, allow_nan=False)
+            handle.write("\n")
+
+
+def read_prediction_file(path):
+    """Прочитать строгий CSV прогнозов для check и compare."""
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.read_csv(
+        path, dtype={"search_id": "string", "item_id": "string"},
+        keep_default_na=False, float_precision="round_trip",
+    )
+    keys = ["search_id", "item_id"]
+    if frame.empty or len(frame.columns) != 3 or set(frame.columns) != {*keys, "score"}:
+        raise ValueError("Predictions must be nonempty and contain exactly search_id,item_id,score")
+    if frame[keys].isna().any().any() or frame[keys].eq("").any().any():
+        raise ValueError("Prediction identifiers must be nonempty")
+    if frame[keys].duplicated().any():
+        raise ValueError("Predictions contain duplicate candidate pairs")
+    scores = pd.to_numeric(frame.score, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    if not np.isfinite(scores).all():
+        raise ValueError("Prediction scores must be finite numbers")
+    frame["score"] = scores
+    return frame.sort_values(keys).reset_index(drop=True)
 
 
 def feature_sources():
     names = ("pipeline.py", "text_features.py", "context_features.py", "peer_features.py")
-    return {name: identity(PACKAGE_DIR / name)["sha256"] for name in names}
+    return {name: file_identity(PACKAGE_DIR / name)["sha256"] for name in names}
 
 
 def fixed_model(threads):
@@ -78,14 +92,18 @@ def expected_training_days(configuration):
 
 def checked_selection(selection_path, training_path, threads):
     """Проверяет соответствие конфигурации коду и точным байтам входных данных."""
-    from bootcamp_ranker.provenance import file_identity, source_identity
+    from bootcamp_ranker.provenance import source_identity
 
-    report = read_json(selection_path)
+    selection_payload = Path(selection_path).read_bytes()
+    report = json.loads(selection_payload)
+    selection_hash = hashlib.sha256(selection_payload).hexdigest()
     days = expected_training_days(report)
     expected = fixed_model(threads).get_params()
     names = ("iterations", "depth", "learning_rate", "l2_leaf_reg", "random_seed")
-    expected_sources = {name: sha for name, sha in feature_sources().items()
-                        if name != "pipeline.py"}
+    sources = source_identity(INFERENCE_SOURCE_FILES)
+    features = feature_sources()
+    expected_sources = {name: sha for name, sha in features.items() if name != "pipeline.py"}
+    input_info = file_identity(training_path)
     schema = report.get("feature_schema_sha256")
     valid_schema = (isinstance(schema, str) and len(schema) == 64
                     and all(character in "0123456789abcdef" for character in schema))
@@ -93,9 +111,9 @@ def checked_selection(selection_path, training_path, threads):
             or report.get("variant") != VARIANT
             or report.get("feature_count") != FEATURE_COUNT
             or report.get("parameters") != {name: expected[name] for name in names}
-            or report.get("source_sha256") != source_identity()
+            or report.get("source_sha256") != sources
             or report.get("feature_sources") != expected_sources
-            or report.get("input") != file_identity(training_path)
+            or report.get("input") != input_info
             or not valid_schema):
         raise ValueError("Configuration, data or feature sources differ from the selected model")
     return report, {
@@ -105,6 +123,9 @@ def checked_selection(selection_path, training_path, threads):
         "selected_trees": expected["iterations"],
         "parameters": expected,
         "train_days": days,
+        "source_sha256": sources,
+        "feature_sources": features,
+        "selection_sha256": selection_hash,
     }
 
 
@@ -139,6 +160,14 @@ def build_release_features(frame, lexical, columns=None, peers=None):
 
 
 def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_CONFIG, threads=2):
+    directory = Path(directory)
+    with staging_directory(directory) as staging:
+        metadata = _fit_release(staging, data_dir, selection, threads)
+    print(f"Saved full-train 96-feature model: {directory}", flush=True)
+    return metadata
+
+
+def _fit_release(directory, data_dir, selection, threads):
     import pandas as pd
     from catboost import Pool
     from bootcamp_ranker.data import read_data
@@ -194,18 +223,24 @@ def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_CONFIG, thre
     columns = features.columns.tolist()
     if schema_identity(columns) != selected["feature_schema_sha256"]:
         raise ValueError("Feature schema fingerprint differs from the selected configuration")
+    labels = frame.target.to_numpy()
+    groups = pd.factorize(frame.search_id, sort=False)[0]
+    del frame, peers, lexical
+    gc.collect()
     pool = Pool(
         features,
-        label=frame.target.to_numpy(),
-        group_id=pd.factorize(frame.search_id, sort=False)[0],
+        label=labels,
+        group_id=groups,
         cat_features=CATEGORICAL_FEATURES,
     )
-    del features, frame, peers, lexical
+    del features, labels, groups
     gc.collect()
     model = fixed_model(threads)
     trees = selected["selected_trees"]
     print(f"Training {trees} trees with {threads} threads.", flush=True)
     model.fit(pool, verbose=50, log_cout=lambda text: print(text, end="", flush=True))
+    del pool
+    gc.collect()
     if model.tree_count_ != trees:
         raise ValueError("Unexpected trained tree count")
     metadata = {
@@ -217,25 +252,26 @@ def fit_release(directory, data_dir=DEFAULT_DATA, selection=DEFAULT_CONFIG, thre
         "selected_trees": trees,
         "parameters": model.get_params(),
         "training": info,
-        "source_sha256": source_identity(),
-        "feature_sources": feature_sources(),
+        "source_sha256": selected["source_sha256"],
+        "feature_sources": selected["feature_sources"],
         "input": report["input"],
         "selection_source": str(Path(selection).resolve()),
-        "selection_sha256": identity(selection)["sha256"],
+        "selection_sha256": selected["selection_sha256"],
         "environment": environment(),
         "elapsed_seconds": time.monotonic() - started,
         "quality_note": "Peer features passed the fixed day2/day3 promotion rule; "
                         "1000 trees did not. Full-train hidden-test quality is unmeasured.",
     }
-    save_model(model, directory, metadata)
-    metadata["artifacts"] = {name: identity(directory / name)
+    save_model(model, directory)
+    metadata["artifacts"] = {name: file_identity(directory / name)
                              for name in ("model.cbm", "lexical_state.json")}
-    # Метаданные записываются последними: загружать можно только полный комплект.
-    (directory / "metadata.json").write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
-    print(f"Saved full-train 96-feature model: {directory}", flush=True)
+    # Метаданные записываются один раз: загружать можно только полный комплект.
+    write_json(directory / "metadata.json", metadata)
+    if (selected["source_sha256"] != source_identity(INFERENCE_SOURCE_FILES)
+            or selected["feature_sources"] != feature_sources()
+            or selected["selection_sha256"] != file_identity(selection)["sha256"]
+            or report["input"] != file_identity(data_dir / "train.csv.gz")):
+        raise ValueError("Configuration, data or sources changed during training")
     return metadata
 
 
@@ -262,11 +298,11 @@ def load_bundle(directory):
             or any(metadata.get("parameters", {}).get(name) != parameters.get(name) for name in names)
             or not isinstance(columns, list)
             or schema_identity(columns) != configuration.get("feature_schema_sha256")
-            or metadata.get("source_sha256") != source_identity()
+            or metadata.get("source_sha256") != source_identity(INFERENCE_SOURCE_FILES)
             or metadata.get("feature_sources") != feature_sources()):
         raise ValueError("Model configuration, schema or source fingerprint differs")
     for name in ("model.cbm", "lexical_state.json"):
-        if identity(directory / name) != metadata["artifacts"][name]:
+        if file_identity(directory / name) != metadata["artifacts"][name]:
             raise ValueError(f"Bundle integrity check failed: {name}")
     model, _ = load_model(directory)
     if model.tree_count_ != trees or model.feature_names_ != metadata["feature_columns"]:
@@ -276,9 +312,8 @@ def load_bundle(directory):
 
 def predict_release(directory, output, data_dir=DEFAULT_DATA, threads=2, check=False):
     import numpy as np
-    import pandas as pd
     from bootcamp_ranker.data import read_data
-    from bootcamp_ranker.provenance import file_identity
+    from bootcamp_ranker.provenance import source_identity
     from bootcamp_ranker.submission import write_predictions
 
     output, data_dir = Path(output), Path(data_dir)
@@ -287,9 +322,11 @@ def predict_release(directory, output, data_dir=DEFAULT_DATA, threads=2, check=F
     if threads not in (1, 2):
         raise ValueError("Use one or two prediction threads")
     model, lexical, metadata = load_bundle(directory)
-    lexical_before = identity(Path(directory) / "lexical_state.json")
+    lexical_before = file_identity(Path(directory) / "lexical_state.json")
+    test_path = data_dir / "test.csv.gz"
+    test_info = file_identity(test_path)
     print("Reading complete test searches; using saved training IDF and batch peer features.", flush=True)
-    frame = read_data(data_dir / "test.csv.gz")
+    frame = read_data(test_path)
     if "target" in frame.columns:
         raise ValueError("Prediction input unexpectedly contains target")
     print(f"Building 96 test features for {len(frame)} candidates.", flush=True)
@@ -299,22 +336,23 @@ def predict_release(directory, output, data_dir=DEFAULT_DATA, threads=2, check=F
     gc.collect()
     if not np.isfinite(scores).all():
         raise ValueError("Nonfinite model predictions")
-    if identity(Path(directory) / "lexical_state.json") != lexical_before:
+    if file_identity(Path(directory) / "lexical_state.json") != lexical_before:
         raise ValueError("Prediction changed the saved IDF")
+    if (metadata["source_sha256"] != source_identity(INFERENCE_SOURCE_FILES)
+            or metadata["feature_sources"] != feature_sources()
+            or test_info != file_identity(test_path)):
+        raise ValueError("Model sources or test data changed during prediction")
     result = {
         "candidate_rows": len(frame),
         "searches": int(frame.search_id.nunique()),
-        "test": file_identity(data_dir / "test.csv.gz"),
+        "test": test_info,
         "feature_count": metadata["feature_count"],
         "lexical_state_unchanged": True,
         "score_range": [float(scores.min()), float(scores.max())],
     }
     if check:
-        saved = pd.read_csv(
-            output, dtype={"search_id": "string", "item_id": "string"},
-            keep_default_na=False, float_precision="round_trip",
-        )
-        if saved[["search_id", "item_id"]].duplicated().any() or len(saved) != len(frame):
+        saved = read_prediction_file(output)
+        if len(saved) != len(frame):
             raise ValueError("Saved predictions contain duplicate or missing candidates")
         aligned = frame[["search_id", "item_id"]].merge(
             saved, on=["search_id", "item_id"], how="left", sort=False, validate="one_to_one",
@@ -329,26 +367,12 @@ def predict_release(directory, output, data_dir=DEFAULT_DATA, threads=2, check=F
         })
     else:
         write_predictions(frame, scores, output, data_dir)
-        result["submission"] = identity(output)
+        result["submission"] = file_identity(output)
     return result
 
 
 def compare_predictions(candidate, baseline):
-    import numpy as np
-    import pandas as pd
-
-    def read(path):
-        frame = pd.read_csv(
-            path, dtype={"search_id": "string", "item_id": "string"},
-            keep_default_na=False, float_precision="round_trip",
-        )
-        if (len(frame.columns) != 3 or set(frame.columns) != {"search_id", "item_id", "score"}
-                or frame[["search_id", "item_id"]].duplicated().any()
-                or not np.isfinite(frame.score).all()):
-            raise ValueError("Invalid candidate predictions for comparison")
-        return frame.sort_values(["search_id", "item_id"]).reset_index(drop=True)
-
-    candidate, baseline = read(candidate), read(baseline)
+    candidate, baseline = read_prediction_file(candidate), read_prediction_file(baseline)
     keys = ["search_id", "item_id"]
     if not candidate[keys].equals(baseline[keys]):
         raise ValueError("Candidate and baseline pair sets differ")

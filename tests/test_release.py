@@ -134,7 +134,7 @@ class ReleaseTests(unittest.TestCase):
             release.write_json(path, config)
             with self.assertRaisesRegex(ValueError, "schema fingerprint"):
                 release.fit_release(directory / "model", self.data, path, threads=1)
-            self.assertFalse((directory / "model/model.cbm").exists())
+            self.assertFalse((directory / "model").exists())
 
     def test_unknown_runner_or_feature_source_is_rejected(self):
         for name in ("pipeline.py", "text_features.py", "peer_features.py"):
@@ -173,8 +173,49 @@ class ReleaseTests(unittest.TestCase):
             release.write_json(path, config)
             with self.assertRaisesRegex(ValueError, "Training days differ"):
                 release.fit_release(directory / "model", self.data, path, threads=1)
-            self.assertFalse((directory / "model/lexical_state.json").exists())
-            self.assertFalse((directory / "model/model.cbm").exists())
+            self.assertFalse((directory / "model").exists())
+            metadata = release.fit_release(directory / "model", self.data, self.selection, threads=1)
+            self.assertEqual(metadata["format"], "ranker-release-1")
+            self.assertTrue((directory / "model/model.cbm").is_file())
+
+    def test_configuration_change_during_fit_prevents_publication(self):
+        from catboost import CatBoostRanker
+
+        with tempfile.TemporaryDirectory() as temporary, redirect_stdout(io.StringIO()):
+            directory = Path(temporary)
+            selection = directory / "selection.json"
+            selection.write_bytes(self.selection.read_bytes())
+            original_fit = CatBoostRanker.fit
+
+            def mutating_fit(model, *args, **kwargs):
+                result = original_fit(model, *args, **kwargs)
+                selection.write_text("{}", encoding="utf-8")
+                return result
+
+            with patch.object(CatBoostRanker, "fit", new=mutating_fit):
+                with self.assertRaisesRegex(ValueError, "changed during training"):
+                    release.fit_release(directory / "model", self.data, selection, threads=1)
+            self.assertFalse((directory / "model").exists())
+
+    def test_test_data_change_during_predict_prevents_output(self):
+        from catboost import CatBoostRanker
+
+        with tempfile.TemporaryDirectory() as temporary, redirect_stdout(io.StringIO()):
+            root = Path(temporary)
+            data = root / "data"
+            shutil.copytree(self.data, data)
+            original_predict = CatBoostRanker.predict
+
+            def mutating_predict(model, *args, **kwargs):
+                result = original_predict(model, *args, **kwargs)
+                with (data / "test.csv.gz").open("ab") as handle:
+                    handle.write(b" ")
+                return result
+
+            with patch.object(CatBoostRanker, "predict", new=mutating_predict):
+                with self.assertRaisesRegex(ValueError, "changed during prediction"):
+                    release.predict_release(self.model, root / "submission.csv", data, threads=1)
+            self.assertFalse((root / "submission.csv").exists())
 
     def test_configured_training_days_are_used_instead_of_fixed_numbers(self):
         with tempfile.TemporaryDirectory() as temporary, redirect_stdout(io.StringIO()):
@@ -193,10 +234,10 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(metadata["training"]["train_days"], config["expected_train_days"])
 
     def test_existing_model_predictions_and_cli_report_are_preserved(self):
-        before = release.identity(self.model / "model.cbm")
+        before = release.file_identity(self.model / "model.cbm")
         with self.assertRaises(FileExistsError):
             release.fit_release(self.model, self.data, self.selection, threads=1)
-        self.assertEqual(before, release.identity(self.model / "model.cbm"))
+        self.assertEqual(before, release.file_identity(self.model / "model.cbm"))
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "existing.txt"
             path.write_text("keep", encoding="utf-8")
@@ -207,6 +248,98 @@ class ReleaseTests(unittest.TestCase):
                               "--report", str(path)])
             self.assertEqual(stopped.exception.code, 2)
             self.assertEqual(path.read_text(encoding="utf-8"), "keep")
+
+    def test_failed_json_write_is_removed_and_existing_file_is_preserved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "report.json"
+            with self.assertRaises(ValueError):
+                release.write_json(path, {"invalid": np.nan})
+            self.assertFalse(path.exists())
+            with self.assertRaises(KeyboardInterrupt):
+                with release.staging_file(path) as staging:
+                    staging.write_text("partial", encoding="utf-8")
+                    raise KeyboardInterrupt
+            self.assertFalse(path.exists())
+            self.assertEqual(list(path.parent.glob(".report.json.tmp-*")), [])
+            path.write_text("keep", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                release.write_json(path, {"replacement": True})
+            self.assertEqual(path.read_text(encoding="utf-8"), "keep")
+
+    def test_compare_rejects_nonnumeric_and_empty_predictions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            baseline = root / "baseline.csv"
+            baseline.write_text("search_id,item_id,score\nq,a,1\n", encoding="utf-8")
+            for name, content in (
+                ("bad.csv", "search_id,item_id,score\nq,a,not-a-number\n"),
+                ("empty.csv", "search_id,item_id,score\n"),
+            ):
+                with self.subTest(name=name):
+                    candidate = root / name
+                    candidate.write_text(content, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        release.compare_predictions(candidate, baseline)
+
+    def test_check_rejects_missing_score_column(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            saved = Path(temporary) / "saved.csv"
+            pd.read_csv(self.data / "test.csv.gz")[["search_id", "item_id"]].to_csv(saved, index=False)
+            with self.assertRaisesRegex(ValueError, "exactly"):
+                release.predict_release(self.model, saved, self.data, threads=1, check=True)
+
+    def test_cli_rejects_output_report_collision_before_prediction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "same.csv"
+            with patch("bootcamp_ranker.cli.predict_release") as predict, \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as stopped:
+                    main(["predict", "--model", str(self.model), "--output", str(output),
+                          "--report", str(output), "--threads", "1"])
+            self.assertEqual(stopped.exception.code, 2)
+            predict.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_below_normal_failure_is_only_a_warning(self):
+        from bootcamp_ranker import resources
+
+        with patch.object(resources.os, "name", "nt"), \
+                patch.object(resources.ctypes, "windll", create=True) as windll, \
+                patch.object(resources.ctypes, "WinError", create=True, return_value=OSError("denied")):
+            windll.kernel32.SetPriorityClass.return_value = 0
+            errors = io.StringIO()
+            with redirect_stderr(errors):
+                resources.below_normal()
+        self.assertIn("Warning", errors.getvalue())
+
+    def test_complete_cli_flow_runs_outside_project_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            commands = [
+                ["fit", "--data-dir", self.data, "--config", self.selection,
+                 "--model", root / "model", "--threads", "1"],
+                ["predict", "--data-dir", self.data, "--model", root / "model",
+                 "--output", root / "submission.csv", "--report", root / "prediction.json", "--threads", "1"],
+                ["pack", "--data-dir", self.data, "--submission", root / "submission.csv",
+                 "--output", root / "packed.txt"],
+                ["verify", "--data-dir", self.data, "--submission", root / "submission.csv",
+                 "--packed", root / "packed.txt", "--report", root / "verification.json"],
+                ["check", "--data-dir", self.data, "--model", root / "model",
+                 "--output", root / "submission.csv", "--report", root / "reproduction.json", "--threads", "1"],
+            ]
+            environment = os.environ.copy()
+            environment.pop("PYTHONPATH", None)
+            for command in commands:
+                with self.subTest(command=command[0]):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "bootcamp_ranker", *map(str, command)],
+                        cwd=root, env=environment, capture_output=True, text=True, timeout=60,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            verification = json.loads((root / "verification.json").read_text(encoding="utf-8"))
+            self.assertTrue(all(verification["checks"].values()))
+            reproduction = json.loads((root / "reproduction.json").read_text(encoding="utf-8"))
+            self.assertTrue(reproduction["all_predictions_exactly_reproduced"])
 
     def test_top10_comparison_uses_string_ties_and_reports_changes_without_quality_claims(self):
         frame = pd.DataFrame([{"search_id": "q", "item_id": str(i), "score": 0.0} for i in range(12)]

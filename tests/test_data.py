@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from bootcamp_ranker.data import read_data, temporal_partitions
+from bootcamp_ranker.data import read_data
 from bootcamp_ranker.evidence import paired_comparison
+from experiments.common import split_window
 
 
 def candidates(searches=30, items_per_search=3):
@@ -77,14 +78,22 @@ class ReadDataTests(unittest.TestCase):
 
     def test_full_read_preserves_missing_like_text_and_numeric_missingness(self):
         frame = candidates(searches=2)
-        frame.loc[0, "pctr"] = np.nan
+        frame.loc[0, "price"] = np.nan
         actual = read_data(self.write(frame), chunksize=1)
         self.assertEqual(len(actual), len(frame))
         self.assertEqual(actual.loc[0, "category"], "NA")
         self.assertEqual(actual.loc[0, "location_id"], "NULL")
         self.assertEqual(actual.loc[0, "query"], "NA")
         self.assertEqual(actual.loc[0, "title"], "NULL")
-        self.assertTrue(np.isnan(actual.loc[0, "pctr"]))
+        self.assertTrue(np.isnan(actual.loc[0, "price"]))
+
+    def test_invalid_pctr_is_rejected_at_the_input_boundary(self):
+        for value in (np.nan, np.inf, -np.inf, -0.1, 1.1):
+            with self.subTest(value=value):
+                frame = candidates(searches=1)
+                frame.loc[0, "pctr"] = value
+                with self.assertRaisesRegex(ValueError, "pctr.*invalid rows=1"):
+                    read_data(self.write(frame, "invalid-pctr.csv.gz"), chunksize=1)
 
     def test_duplicate_pair_is_rejected_even_across_chunks(self):
         frame = candidates(searches=2)
@@ -108,6 +117,18 @@ class ReadDataTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "nonempty"):
                     read_data(self.write(frame, column + ".csv.gz"), chunksize=1)
 
+    def test_day_filter_uses_shared_loader_and_rejects_spanning_searches(self):
+        original = candidates()
+        path = self.write(original)
+        actual = read_data(path, chunksize=1, days=[0, 2])
+        self.assertEqual(set(actual.day), {0, 2})
+        self.assertEqual(len(actual), len(original.loc[original.day.isin([0, 2])]))
+        with self.assertRaisesRegex(ValueError, "Requested days"):
+            read_data(path, days=[9])
+        original.loc[0, "day"] = 1
+        with self.assertRaisesRegex(ValueError, "spans multiple days"):
+            read_data(self.write(original, "spanning.csv.gz"), chunksize=1, days=[0, 1])
+
     def test_missing_required_column_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Missing input columns"):
             read_data(self.write(candidates().drop(columns="title")))
@@ -121,56 +142,21 @@ class ReadDataTests(unittest.TestCase):
             read_data(path, chunksize=0)
 
 
-class TemporalPartitionTests(unittest.TestCase):
-    def test_five_day_default_split_purges_full_target_windows(self):
-        frame = candidates(searches=10)
-        split = temporal_partitions(frame)
-        self.assertEqual(set(split.train.day), {0})
-        self.assertEqual(set(split.validation.day), {2})
-        self.assertEqual(set(split.holdout.day), {4})
-        self.assertEqual(split.description["purged_days"], [1, 3])
-        self.assertEqual(split.description["purged_rows"], len(frame.loc[frame.day.isin([1, 3])]))
-        self.assertFalse(split.description["holdout_evaluated"])
-        parts = (split.train, split.validation, split.holdout)
-        for index, part in enumerate(parts):
-            self.assertTrue(part.groupby("search_id").size().eq(3).all())
-            for other in parts[index + 1:]:
-                self.assertFalse(set(part.search_id) & set(other.search_id))
+class TemporalWindowTests(unittest.TestCase):
+    def test_requested_window_keeps_training_and_validation_days_separate(self):
+        train, validation = split_window(candidates(searches=10), [0], 2)
+        self.assertEqual(set(train.day), {0})
+        self.assertEqual(set(validation.day), {2})
 
-    def test_source_order_does_not_change_temporal_assignment(self):
+    def test_gap_empty_days_and_search_overlap_are_rejected(self):
         frame = candidates(searches=10)
-        ordered = temporal_partitions(frame)
-        shuffled = temporal_partitions(frame.sample(frac=1, random_state=12))
-        self.assertEqual(ordered.description, shuffled.description)
-        for name in ("train", "validation", "holdout"):
-            self.assertEqual(set(getattr(ordered, name).search_id), set(getattr(shuffled, name).search_id))
-
-    def test_holdout_can_be_disabled_without_losing_validation_gap(self):
-        split = temporal_partitions(candidates(searches=10), holdout_days=0)
-        self.assertEqual(set(split.train.day), {0, 1, 2})
-        self.assertEqual(set(split.validation.day), {4})
-        self.assertTrue(split.holdout.empty)
-        self.assertEqual(split.description["purged_days"], [3])
-
-    def test_one_search_on_multiple_days_is_rejected(self):
-        frame = candidates(searches=10)
-        frame.loc[0, "day"] = 1
-        with self.assertRaisesRegex(ValueError, "search spans"):
-            temporal_partitions(frame)
-
-    def test_invalid_days_and_impossible_splits_are_rejected(self):
-        for value in (np.nan, np.inf, 1.5):
-            with self.subTest(day=value):
-                frame = candidates(searches=10)
-                frame["day"] = frame["day"].astype(float)
-                frame.loc[0, "day"] = value
-                with self.assertRaisesRegex(ValueError, "finite integer"):
-                    temporal_partitions(frame)
-        frame = candidates(searches=10)
-        for options in ({"holdout_days": 5}, {"valid_days": 4}, {"gap_days": 5},
-                        {"valid_days": 0}, {"holdout_days": -1}, {"gap_days": -1}):
-            with self.subTest(options=options), self.assertRaises(ValueError):
-                temporal_partitions(frame, **options)
+        with self.assertRaisesRegex(ValueError, "full day"):
+            split_window(frame, [0, 1], 2)
+        with self.assertRaisesRegex(ValueError, "empty"):
+            split_window(frame, [], 2)
+        frame.loc[frame.day.eq(2), "search_id"] = frame.loc[frame.day.eq(0), "search_id"].to_numpy()
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            split_window(frame, [0], 2)
 
 
 class PairedComparisonTests(unittest.TestCase):
@@ -211,8 +197,11 @@ class PairedComparisonTests(unittest.TestCase):
 
     def test_invalid_number_of_bootstrap_draws_is_rejected(self):
         scores = self.frame([0.3])
-        with self.assertRaisesRegex(ValueError, "draws"):
-            paired_comparison(scores, scores, draws=0)
+        for draws in (0, -1, True, 1.5):
+            with self.subTest(draws=draws), self.assertRaisesRegex(ValueError, "positive integer"):
+                paired_comparison(scores, scores, draws=draws)
+        result = paired_comparison(scores, scores, draws=np.int64(2))
+        self.assertEqual(result["bootstrap_draws"], 2)
 
     def test_infinite_query_metrics_are_rejected(self):
         with self.assertRaises(ValueError):

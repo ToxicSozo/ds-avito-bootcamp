@@ -1,5 +1,6 @@
 import unittest
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -86,6 +87,9 @@ class PeerFeaturesTests(unittest.TestCase):
         curve = [{"trees": 100, "ndcg_at_10": .3}, {"trees": 200, "ndcg_at_10": .3}]
         self.assertEqual(capacity.best_checkpoint(curve), 100)
         self.assertEqual(capacity.evaluation_checkpoints(1000), [575, 1000])
+        self.assertEqual(capacity.evaluation_checkpoints(575), [575])
+        with self.assertRaisesRegex(ValueError, "checkpoint"):
+            capacity.evaluation_checkpoints(2000)
 
     def test_late_check_has_fixed_days_and_no_selection_or_reference(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -101,8 +105,22 @@ class PeerFeaturesTests(unittest.TestCase):
             report = json.loads((root / "late/results.json").read_text(encoding="utf-8"))
             self.assertEqual(report["status"], "complete")
             self.assertFalse(report["protocol"]["selection_or_promotion_allowed"])
-            self.assertIn("peer_search.py", report["experimental_sources"])
+            sources = report["experimental_sources"]
+            for name in ("common.py", "peer_search.py"):
+                expected = hashlib.sha256(Path(peer_search.__file__).with_name(name).read_bytes()).hexdigest()
+                self.assertEqual(sources[name], expected)
             self.assertNotIn("promote_candidate", report)
+
+    def test_failed_experiment_does_not_publish_output_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prepare_data(root / "data")
+            with patch("experiments.peer_search.below_normal"), \
+                    patch("experiments.peer_search.run_window", side_effect=ValueError("failed run")):
+                with self.assertRaisesRegex(ValueError, "failed run"):
+                    peer_search.main(["--data-dir", str(root / "data"),
+                                      "--output", str(root / "failed"), "--threads", "1"])
+            self.assertFalse((root / "failed").exists())
 
 
 if __name__ == "__main__":

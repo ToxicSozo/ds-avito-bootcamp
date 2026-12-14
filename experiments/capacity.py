@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import gc
-import hashlib
 from pathlib import Path
 import time
 
@@ -18,12 +17,15 @@ from catboost import Pool
 
 from bootcamp_ranker.pipeline import build_base_features, feature_sources
 from bootcamp_ranker.text_features import LexicalSignals
-from bootcamp_ranker.provenance import environment, file_identity as input_identity, source_identity
-from bootcamp_ranker.data import DEFAULT_DATA_DIR
+from bootcamp_ranker.provenance import (
+    environment, file_identity as input_identity, source_identity, staging_directory,
+)
+from bootcamp_ranker.data import DEFAULT_DATA_DIR, read_data
 from bootcamp_ranker.evidence import paired_comparison
 from bootcamp_ranker.features import CATEGORICAL_FEATURES
 from bootcamp_ranker.model import new_model, save_model
-from experiments.common import below_normal, evaluate, load_days, write_json
+from bootcamp_ranker.resources import below_normal
+from experiments.common import evaluate, experiment_sources, split_window, write_json
 
 CHECKPOINTS = (100, 200, 300, 400, 500, 575, 650, 800, 1000, 1200)
 
@@ -34,17 +36,16 @@ def best_checkpoint(curve):
 
 
 def evaluation_checkpoints(selected=None):
-    return CHECKPOINTS if selected is None else sorted({575, selected})
+    if selected is None:
+        return CHECKPOINTS
+    if selected not in CHECKPOINTS:
+        raise ValueError(f"Selected checkpoint must be one of {CHECKPOINTS}")
+    return sorted({575, selected})
 
 
 def prepare(data_path, train_days, valid_day, directory):
-    if max(train_days) >= valid_day - 1:
-        raise ValueError("A full day must separate training and validation")
-    frame = load_days(data_path, [*train_days, valid_day])
-    train = frame.loc[frame.day.isin(train_days)].copy()
-    valid = frame.loc[frame.day.eq(valid_day)].copy()
-    if set(train.search_id) & set(valid.search_id):
-        raise ValueError("Training and validation searches overlap")
+    frame = read_data(data_path, chunksize=100_000, days=[*train_days, valid_day])
+    train, valid = split_window(frame, train_days, valid_day)
     if not frame.target.isin([0, 1, 3]).all():
         raise ValueError("Unexpected ranking targets")
     del frame
@@ -58,16 +59,18 @@ def prepare(data_path, train_days, valid_day, directory):
     print(f"Features: train {len(train)}, validation {len(valid)}", flush=True)
     xtrain = build_base_features(train, lexical)
     xvalid = build_base_features(valid, lexical)
-    pool = Pool(xtrain, label=train.target.to_numpy(),
-                group_id=pd.factorize(train.search_id, sort=False)[0],
-                cat_features=CATEGORICAL_FEATURES)
+    labels = train.target.to_numpy()
+    groups = pd.factorize(train.search_id, sort=False)[0]
     metric_frame = valid[["search_id", "item_id", "target"]].copy()
     description = {"train_days": train_days, "validation_day": valid_day,
                    "gap_days": 1, "training_rows": len(train),
                    "eligible_validation_searches": int(valid.search_id.nunique()),
                    "features": xtrain.columns.tolist(), "idf_documents": lexical.documents,
                    "idf_before_target_filter": True, "sample_fraction": 1.0}
-    del train, valid, xtrain, lexical
+    del train, valid, lexical
+    gc.collect()
+    pool = Pool(xtrain, label=labels, group_id=groups, cat_features=CATEGORICAL_FEATURES)
+    del xtrain, labels, groups
     gc.collect()
     return pool, xvalid, metric_frame, description
 
@@ -76,7 +79,8 @@ def run_window(data_path, train_days, valid_day, directory, threads, selected=No
     directory.mkdir()
     started = time.monotonic()
     pool, features, frame, description = prepare(data_path, train_days, valid_day, directory)
-    model = new_model(max(CHECKPOINTS), 6, 0.05, 42, threads)
+    checkpoints = evaluation_checkpoints(selected)
+    model = new_model(max(checkpoints), 6, 0.05, 42, threads)
     model.fit(pool, verbose=100, log_cout=lambda text: print(text, end="", flush=True))
     save_model(model, directory / "model", {**description, "parameters": model.get_params()})
     del pool
@@ -84,7 +88,6 @@ def run_window(data_path, train_days, valid_day, directory, threads, selected=No
     frame.to_csv(directory / "candidates.csv", index=False)
     tables, curve = {}, []
     # Для дня 3 рассчитываются только эталон и уже выбранный кандидат.
-    checkpoints = evaluation_checkpoints(selected)
     for trees in checkpoints:
         pred = model.predict(features, ntree_end=trees, thread_count=threads)
         table, score = evaluate(frame, pred)
@@ -103,17 +106,11 @@ def run_window(data_path, train_days, valid_day, directory, threads, selected=No
     return result
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--threads", type=int, choices=(1, 2), default=2)
-    args = parser.parse_args(argv)
-    below_normal()
+def _run(args):
     args.output.mkdir(parents=True, exist_ok=False)
     report = {"status": "running", "input": input_identity(args.data_dir / "train.csv.gz"),
               "source_sha256": source_identity(), "feature_sources": feature_sources(),
-              "experiment_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "experimental_sources": experiment_sources("capacity.py"),
               "environment": environment(), "checkpoints": list(CHECKPOINTS),
               "protocol": {"selection": "train day0 -> day2; maximize exact linear NDCG@10",
                            "confirmation": "train days0,1 -> day3; fixed candidate vs575",
@@ -135,6 +132,18 @@ def main(argv=None):
     report["status"] = "complete"
     write_json(args.output / "results.json", report)
     print(f"Selected {selected}; promote={report['promote_candidate']}", flush=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--threads", type=int, choices=(1, 2), default=2)
+    args = parser.parse_args(argv)
+    below_normal()
+    with staging_directory(args.output) as output:
+        args.output = output
+        _run(args)
 
 
 if __name__ == "__main__":

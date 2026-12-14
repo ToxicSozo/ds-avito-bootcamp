@@ -36,13 +36,14 @@ def new_model(iterations: int = 575, depth: int = 6, learning_rate: float = 0.05
     )
 
 
-def save_model(model: CatBoostRanker, directory: Path, metadata: dict) -> None:
+def save_model(model: CatBoostRanker, directory: Path, metadata: dict | None = None) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     model.save_model(str(directory / "model.cbm"))
-    (directory / "metadata.json").write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    if metadata is not None:
+        (directory / "metadata.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
 
 
 def load_model(directory: Path):

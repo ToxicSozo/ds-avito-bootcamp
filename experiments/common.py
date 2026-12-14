@@ -1,34 +1,32 @@
-"""Общие функции ввода-вывода экспериментов по полным запросам и точного расчёта метрик."""
+"""Общие функции временных окон и оценки экспериментов."""
 from __future__ import annotations
+
 import json
 from pathlib import Path
-import pandas as pd
-from bootcamp_ranker.data import NUMERIC_COLUMNS, TEXT_COLUMNS
-from bootcamp_ranker.metrics import ndcg_per_search
-from bootcamp_ranker.resources import below_normal
 
-def load_days(path: Path, days: list[int], chunksize: int = 100_000) -> pd.DataFrame:
-    """Использует типы данных и правила NA основного загрузчика; сохраняет только запрошенные дни."""
-    header = pd.read_csv(path, nrows=0).columns.tolist()
-    types = {name: "string" for name in TEXT_COLUMNS}
-    types.update({name: "float32" for name in NUMERIC_COLUMNS if name in header})
-    types["pctr"] = "float64"
-    missing = {name: ["", "NA", "NaN", "nan", "NULL", "null"]
-               for name in NUMERIC_COLUMNS if name in header}
-    parts = []
-    for chunk in pd.read_csv(path, dtype=types, keep_default_na=False,
-                             na_values=missing, chunksize=chunksize):
-        selected = chunk.loc[chunk.day.isin(days)].copy()
-        if not selected.empty:
-            parts.append(selected)
-    if not parts:
-        raise ValueError("Requested days are empty")
-    result = pd.concat(parts, ignore_index=True)
-    if result[["search_id", "item_id"]].duplicated().any():
-        raise ValueError("Duplicate candidate pairs")
-    if result.groupby("search_id", sort=False).day.nunique().gt(1).any():
-        raise ValueError("A retained search spans multiple days")
-    return result
+from bootcamp_ranker.metrics import ndcg_per_search
+from bootcamp_ranker.provenance import file_identity
+
+
+def experiment_sources(*runners):
+    """Хеши общего кода и конкретных сценариев эксперимента."""
+    root = Path(__file__).resolve().parent
+    return {name: file_identity(root / name)["sha256"] for name in ("common.py", *runners)}
+
+
+def split_window(frame, train_days, valid_day):
+    """Выделить обучение и проверку с полным днём между ними."""
+    if not train_days:
+        raise ValueError("Training days are empty")
+    if max(train_days) >= valid_day - 1:
+        raise ValueError("A full day must separate training and validation")
+    train = frame.loc[frame.day.isin(train_days)].copy()
+    valid = frame.loc[frame.day.eq(valid_day)].copy()
+    if train.empty or valid.empty:
+        raise ValueError("Empty temporal window")
+    if set(train.search_id) & set(valid.search_id):
+        raise ValueError("Training and validation searches overlap")
+    return train, valid
 
 
 def evaluate(frame, predictions):
@@ -44,4 +42,3 @@ def write_json(path, value):
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
                          encoding="utf-8")
     temporary.replace(path)
-

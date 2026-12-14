@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .data import DEFAULT_DATA_DIR
+from .provenance import staging_file
 from . import _official_packer
 
 KEYS = ["search_id", "item_id"]
@@ -28,10 +29,9 @@ def write_predictions(test: pd.DataFrame, scores, output: Path,
     template = pd.read_csv(data_dir / "sample_submission.csv", dtype={c: "string" for c in KEYS},
                            keep_default_na=False)
     aligned = align_to_template(test, scores, template)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    # Запрещаем случайную перезапись существующего результата.
-    with output.open("x", newline="", encoding="utf-8") as handle:
-        aligned.to_csv(handle, index=False)
+    with staging_file(output) as staging:
+        with staging.open("w", newline="", encoding="utf-8") as handle:
+            aligned.to_csv(handle, index=False)
 
 
 def pack_file(submission: Path, output: Path, data_dir: Path = DEFAULT_DATA_DIR) -> str:
@@ -41,7 +41,6 @@ def pack_file(submission: Path, output: Path, data_dir: Path = DEFAULT_DATA_DIR)
                               keep_default_na=False, float_precision="round_trip")
     packer = _official_packer
     compact = packer.pack_submission(packer.align_predictions(keys, predictions))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="ascii") as handle:
-        handle.write(compact)
+    with staging_file(output) as staging:
+        staging.write_text(compact, encoding="ascii")
     return compact

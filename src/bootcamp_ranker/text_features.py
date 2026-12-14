@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from bootcamp_ranker.features import _REDACTED, _TOKEN, _WHITESPACE, _float32
+from bootcamp_ranker.provenance import staging_file
 
 CHAR_COLUMNS = ["char_ngram_cosine", "char_ngram_jaccard", "char_query_coverage", "char_cosine_rank_pct"]
 IDF_COLUMNS = ["idf_query_coverage", "idf_title_coverage", "idf_jaccard", "word_tfidf_cosine", "idf_coverage_rank_pct"]
@@ -56,12 +57,13 @@ class LexicalSignals:
     def save(self, path):
         if self.documents is None:
             raise ValueError("Cannot save unfitted statistics")
-        with Path(path).open("x", encoding="utf-8") as handle:
-            json.dump({"version": 1, "documents": self.documents,
-                       "document_frequency": self.document_frequency,
-                       "idf_formula": "1+log((N+1)/(df+1)); unseen df=0",
-                       "corpus": "all training-window unique (item_id,normalized title), nonempty"},
-                      handle, ensure_ascii=False, sort_keys=True)
+        with staging_file(path) as staging:
+            with staging.open("w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "documents": self.documents,
+                           "document_frequency": self.document_frequency,
+                           "idf_formula": "1+log((N+1)/(df+1)); unseen df=0",
+                           "corpus": "all training-window unique (item_id,normalized title), nonempty"},
+                          handle, ensure_ascii=False, sort_keys=True)
 
     @classmethod
     def load(cls, path):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from numbers import Integral
+
 import numpy as np
 import pandas as pd
 
@@ -15,8 +17,9 @@ def paired_comparison(candidate: pd.DataFrame, baseline: pd.DataFrame,
     сделать его чрезмерно уверенным; он не доказывает улучшение на скрытом тесте.
     Интервал не учитывает смещение выбора модели, если модель выбрана на этом разбиении.
     """
-    if draws < 1:
-        raise ValueError("draws must be positive")
+    if isinstance(draws, bool) or not isinstance(draws, Integral) or draws < 1:
+        raise ValueError("draws must be a positive integer")
+    draws = int(draws)
     joined = candidate[["search_id", "ndcg"]].merge(
         baseline[["search_id", "ndcg"]], on="search_id", how="outer",
         suffixes=("_candidate", "_baseline"), validate="one_to_one", indicator=True)

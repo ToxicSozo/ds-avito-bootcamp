@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 import zipfile
 
+from bootcamp_ranker.provenance import staging_file
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIRECTORY = Path("data")
@@ -111,16 +113,16 @@ def build_bundle(root: Path = PROJECT_ROOT, output: Path | None = None) -> dict:
                   for name, payload in sorted(files.items())},
     }
     files["MANIFEST.json"] = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    # Не заменяем ранее распространённый архив без предупреждения.
-    with output.open("xb") as handle:
-        with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-            for name, payload in sorted(files.items()):
-                info = zipfile.ZipInfo(name, date_time=ZIP_TIMESTAMP)
-                info.create_system = 3
-                info.external_attr = 0o100644 << 16
-                info.compress_type = zipfile.ZIP_DEFLATED
-                archive.writestr(info, payload, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    # Публикуем только полный ZIP и не заменяем ранее распространённый архив.
+    with staging_file(output) as staging:
+        with staging.open("wb") as handle:
+            with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+                for name, payload in sorted(files.items()):
+                    info = zipfile.ZipInfo(name, date_time=ZIP_TIMESTAMP)
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    archive.writestr(info, payload, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     result = {"output": str(output.resolve()), "files": len(files),
               "bytes": output.stat().st_size,
               "sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
